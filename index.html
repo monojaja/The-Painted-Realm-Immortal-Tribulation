@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#090e0d">
+  <title>墨境 · 长生劫 | 像素古风肉鸽</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div class="page-glow"></div>
+
+  <main class="game-frame" id="game-frame">
+    <canvas id="game" width="640" height="360" aria-label="墨境·长生劫 游戏画面"></canvas>
+    <div class="fx-vignette"></div>
+    <div class="fx-scanlines"></div>
+    <div class="fx-grain"></div>
+
+    <!-- ================= 战斗 HUD ================= -->
+    <div id="hud" class="hud is-hidden">
+      <header class="hud-top">
+        <div class="hud-brand">
+          <span class="mini-seal">墨</span>
+          <div class="hud-brand-text"><b>长生劫</b><small>墨境试炼</small></div>
+        </div>
+
+        <div class="stage-clock">
+          <small id="stage-sub">第一境 · 墨林</small>
+          <span id="stage-name">第一章 · 妖山</span>
+          <strong id="timer">00:00</strong>
+        </div>
+
+        <div class="hud-right">
+          <div class="kill-counter"><span>斩妖</span><b id="kill-count">0</b></div>
+          <button id="mute-btn" class="icon-btn" type="button" title="音效开关" aria-label="音效开关">音</button>
+        </div>
+      </header>
+
+      <div id="boss-wrap" class="boss-wrap is-hidden">
+        <div class="boss-meta">
+          <span class="boss-title"><i>妖王</i><b id="boss-name">墨山君</b></span>
+          <span id="boss-pct">100%</span>
+        </div>
+        <div class="boss-track"><i id="boss-fill"></i><span class="boss-notch"></span></div>
+      </div>
+
+      <div id="relic-bar" class="relic-bar"></div>
+
+      <div class="hud-bottom">
+        <div class="vitals">
+          <div class="meter-row hp-row">
+            <span class="meter-label">气血</span>
+            <div class="meter hp-meter"><i id="hp-fill"></i><span class="meter-shine"></span></div>
+            <b class="meter-value" id="hp-text">100 / 100</b>
+          </div>
+          <div class="meter-row xp-row">
+            <span class="meter-label">修为</span>
+            <div class="meter xp-meter"><i id="xp-fill"></i></div>
+            <b class="meter-value" id="level-text">一重</b>
+          </div>
+        </div>
+
+        <div class="skill-row">
+          <div class="skill-chip dash-chip" id="dash-chip">
+            <div class="chip-icon"><span>闪</span></div>
+            <div class="chip-copy"><b>踏风</b><small><kbd>空格</kbd> 闪避</small></div>
+            <i class="chip-cd" id="dash-cd-fill"></i>
+          </div>
+          <div class="skill-chip art-chip" id="art-chip">
+            <div class="chip-icon"><span id="art-glyph">剑</span></div>
+            <div class="chip-copy"><b id="art-name">万剑归宗</b><small><kbd>Q</kbd> 功法</small></div>
+            <i class="chip-cd" id="art-cd-fill"></i>
+            <em id="art-cd-text"></em>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast"></div>
+      <div id="banner" class="banner">
+        <small></small>
+        <b></b>
+      </div>
+    </div>
+
+    <!-- ================= 开始界面 ================= -->
+    <section id="start-screen" class="overlay start-screen">
+      <div class="start-inner">
+        <header class="hero-head">
+          <p class="eyebrow"><span></span>像素 · 古风 · 肉鸽</p>
+          <h1 class="hero-title" aria-label="墨境 长生劫">
+            <span class="hero-seal">墨</span><span class="hero-ink">境</span>
+            <span class="hero-slash">·</span>
+            <em>长生劫</em>
+          </h1>
+          <p class="hero-copy">一念入墨，万法由心。斩尽山妖，问取长生。</p>
+          <p class="hero-version">试玩版 <i></i> 三章连渡 · 一局约十分钟</p>
+        </header>
+
+        <div class="hero-meta">
+          <div class="dao-chip" title="跨局保留，用于解锁传家宝与劫数">
+            <span>道行</span><b id="dao-value">0</b>
+          </div>
+          <div class="meta-lines">
+            <div class="meta-row" id="diff-row"></div>
+            <div class="meta-row" id="unlock-row"></div>
+          </div>
+          <button id="reset-save" class="save-reset" type="button" title="清除道行与解锁进度">清档</button>
+        </div>
+        <p id="meta-msg" class="meta-msg"></p>
+
+        <div class="choose-head">
+          <span>择一脉功法</span>
+          <i class="rule"></i>
+          <small>按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</small>
+        </div>
+
+        <div class="class-grid" id="class-grid">
+          <button class="class-card is-active" data-class="sword" type="button">
+            <span class="card-corner tl"></span><span class="card-corner br"></span>
+            <div class="class-top">
+              <span class="class-seal">剑</span>
+              <div class="class-name"><h2>青莲剑宗</h2><p>一剑破万法</p></div>
+              <span class="class-tag">剑修</span>
+            </div>
+            <p class="class-desc">飞剑自行索敌，剑势轻灵。暴击更高，适合喜欢连斩与穿透的修士。</p>
+            <div class="class-perks"><span><i></i>飞剑索敌</span><span><i></i>暴击 +14%</span></div>
+            <div class="class-traits">
+              <span>攻伐 <b>★★★</b></span>
+              <span>身法 <b>★★☆</b></span>
+            </div>
+            <span class="card-watermark">剑</span>
+            <div class="art-preview">
+              <small>主动功法</small>
+              <b>万剑归宗</b>
+              <span>召来剑雨，涤荡群妖</span>
+            </div>
+            <span class="pick-mark">已择</span>
+          </button>
+
+          <button class="class-card" data-class="talisman" type="button">
+            <span class="card-corner tl"></span><span class="card-corner br"></span>
+            <div class="class-top">
+              <span class="class-seal frost">符</span>
+              <div class="class-name"><h2>玄霜符门</h2><p>一纸定乾坤</p></div>
+              <span class="class-tag frost">符修</span>
+            </div>
+            <p class="class-desc">符箓追踪爆裂，寒气凝滞群妖。以范围与减速控场，稳中求胜。</p>
+            <div class="class-perks"><span><i></i>符箓追踪</span><span><i></i>霜寒减速</span></div>
+            <div class="class-traits">
+              <span>攻伐 <b>★★☆</b></span>
+              <span>控场 <b>★★★</b></span>
+            </div>
+            <span class="card-watermark">符</span>
+            <div class="art-preview frost">
+              <small>主动功法</small>
+              <b>霜天冻地</b>
+              <span>冰封四野，留下寒域</span>
+            </div>
+            <span class="pick-mark">已择</span>
+          </button>
+
+          <button class="class-card" data-class="thunder" type="button">
+            <span class="card-corner tl"></span><span class="card-corner br"></span>
+            <div class="class-top">
+              <span class="class-seal thunder">雷</span>
+              <div class="class-name"><h2>神霄雷府</h2><p>一念引天雷</p></div>
+              <span class="class-tag thunder">雷修</span>
+            </div>
+            <p class="class-desc">天雷瞬落，惩击目标并溅射四周。爆发极高，身板稍脆，需善用闪避。</p>
+            <div class="class-perks"><span><i></i>天雷瞬落</span><span><i></i>范围溅射</span></div>
+            <div class="class-traits">
+              <span>攻伐 <b>★★★</b></span>
+              <span>身法 <b>★★☆</b></span>
+            </div>
+            <span class="card-watermark">雷</span>
+            <div class="art-preview thunder">
+              <small>主动功法</small>
+              <b>九霄雷狱</b>
+              <span>雷暴连落，轰杀妖邪</span>
+            </div>
+            <span class="pick-mark">已择</span>
+          </button>
+        </div>
+
+        <footer class="start-foot">
+          <div class="controls-hint">
+            <span><kbd>WASD</kbd> 移动</span>
+            <span><i class="dot"></i>自动出招</span>
+            <span><kbd>空格</kbd> 闪避</span>
+            <span><kbd>Q</kbd> 功法</span>
+            <span><kbd>ESC</kbd> 暂停</span>
+          </div>
+          <div class="start-action">
+            <span class="chosen-name" id="chosen-name">青莲剑宗</span>
+            <button id="start-btn" class="ink-button" type="button"><span>踏入墨境</span><i>→</i></button>
+          </div>
+        </footer>
+      </div>
+    </section>
+
+    <!-- ================= 传家宝 ================= -->
+    <section id="starter-screen" class="overlay starter-screen is-hidden">
+      <div class="modal starter-modal">
+        <div class="modal-head">
+          <small>山门遗泽</small>
+          <h2>传 家 宝</h2>
+          <p>择一件祖师遗物，随你踏入墨境。</p>
+        </div>
+        <div id="starter-grid" class="starter-grid"></div>
+        <div class="modal-hint">点击遗物 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 择取 · <kbd>ESC</kbd> 返回山门</div>
+      </div>
+    </section>
+
+    <!-- ================= 劫余 ================= -->
+    <section id="interlude-screen" class="overlay interlude-screen is-hidden">
+      <div class="modal interlude-modal">
+        <div class="modal-head">
+          <small>劫数已过 · 前路未明</small>
+          <h2>劫 余</h2>
+          <p id="interlude-copy">本章已清</p>
+        </div>
+        <div id="interlude-grid" class="interlude-grid"></div>
+        <div id="interlude-hint" class="modal-hint"></div>
+      </div>
+    </section>
+
+    <!-- ================= 升级悟道 ================= -->
+    <section id="levelup-screen" class="overlay levelup-screen is-hidden">
+      <div class="modal levelup-modal">
+        <div class="modal-head">
+          <small>境界突破</small>
+          <h2>悟 道</h2>
+          <p>第 <b id="lu-level">二</b> 重 · 择一门机缘</p>
+        </div>
+        <div class="upgrade-grid" id="upgrade-grid"></div>
+        <div class="modal-hint">点击卡牌 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</div>
+      </div>
+    </section>
+
+    <!-- ================= 暂停 ================= -->
+    <section id="pause-screen" class="overlay pause-screen is-hidden">
+      <div class="modal pause-modal">
+        <div class="modal-head compact">
+          <small>尘缘暂歇</small>
+          <h2>静 心</h2>
+          <p>山风入袖，且缓一口气。</p>
+        </div>
+        <div class="pause-actions">
+          <button id="resume-btn" class="ink-button small" type="button"><span>继续前行</span><i>→</i></button>
+          <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
+          <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
+        </div>
+        <div class="pause-tip"><kbd>ESC</kbd> 继续</div>
+      </div>
+    </section>
+
+    <!-- ================= 结算 ================= -->
+    <section id="end-screen" class="overlay end-screen is-hidden">
+      <div class="modal end-modal">
+        <div class="end-emblem" id="end-emblem">陨</div>
+        <div class="modal-head">
+          <small id="end-eyebrow">魂归墨海</small>
+          <h2 id="end-title">道 陨</h2>
+          <p id="end-copy">妖风蚀骨，道心不灭。</p>
+        </div>
+        <div class="end-stats">
+          <div><span>斩妖</span><b id="end-kills">0</b></div>
+          <div><span>境界</span><b id="end-level">一重</b></div>
+          <div><span>存活</span><b id="end-time">00:00</b></div>
+          <div><span>功法</span><b id="end-class">青莲剑宗</b></div>
+          <div><span>止步</span><b id="end-chapter">第一章 · 妖山</b></div>
+        </div>
+        <div class="end-dao">
+          <span>道行</span><b id="end-dao">+0</b>
+          <em id="end-unlock"></em>
+        </div>
+        <div class="end-actions">
+          <button id="again-btn" class="ink-button" type="button"><span>再入墨境</span><i>→</i></button>
+          <button id="home-btn" class="ghost-button" type="button">重返山门</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="corner-mark tl">墨</div>
+    <div class="corner-mark br">道</div>
+  </main>
+
+  <p class="page-foot">WASD 移动 · 自动出招 · 空格闪避 · Q 功法 · ESC 暂停</p>
+
+  <script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# 本地测试与测试产物（按全局约定不纳入版本管理）
+tests/
+**/src/test/
+**/src/testFixtures/
+.jqwik-database
