@@ -308,6 +308,16 @@
       attackSpeedEvery: 3,
       attackIntervalMult: 0.966
     },
+    // 回复供给与持续回复的全局数值集中于此；单卡层数值仍写在各机缘的层定义里。
+    heal: {
+      stageHealPct: 0.05,
+      sustainPoolGuarantee: 8,
+      sustainWeightMult: 2,
+      healOrbDropChance: 0.04,
+      healOrbValue: 4,
+      lowHpRegenThreshold: 0.4,
+      lowHpRegenMult: 2
+    },
     boons: {
       classWeight: 5,
       ownedWeight: 2.5,
@@ -439,6 +449,15 @@
     bossDamage: (p, v) => { p.bossDamage += v; },
     killHeal: (p, v) => { p.killHeal += v; },
     heal: (p, v) => { p.hp = Math.min(p.maxHp, p.hp + v); },
+    // 血珠：击杀概率掉落可拾取回血物。掉落概率与回复比例分开记录，数值写在机缘层定义里。
+    beadDrop: (p, v) => { p.bloodBeadChance = (p.bloodBeadChance || 0) + v; },
+    beadHeal: (p, v) => { p.bloodBeadHeal = (p.bloodBeadHeal || 0) + v; },
+    bloodVesselBeadChance: (p, v) => { p.bloodVesselBeadChance = v; },
+    bloodVesselBeadHeal: (p, v) => { p.bloodVesselBeadHeal = v; },
+    bloodBeadShield: (p, v) => { p.bloodBeadShield = v; },
+    swordDrinkLeechChance: (p, v) => { p.swordDrinkLeechChance = v; },
+    swordDrinkLeechHeal: (p, v) => { p.swordDrinkLeechHeal = v; },
+    swordDmg: (p, v) => { p.swordDamageMult *= 1 + v; },
     dashCd: (p, v) => { p.dashCdMax *= 1 - v; },
     invuln: (p, v) => { p.invulnBonus += v; },
     critThunder: (p) => { p.critThunder = true; },
@@ -449,7 +468,7 @@
       if (v === 'capShieldBoost') {
         p.shieldMax = Math.round(p.shieldMax * 1.2);
         p.shield = Math.min(p.shieldMax, p.shield + 12);
-      } else if (v === 'capSwordShield' || v === 'capTalismanShield' || v === 'capThunderShieldBoost') {
+      } else if (v === 'capTalismanShield' || v === 'capThunderShieldBoost') {
         p.shieldMax += 20;
         p.shield += 20;
       }
@@ -464,6 +483,8 @@
       const fx = t.slice(1);
       return {
         desc,
+        // 保留第一层的效果键，供「严格回血机缘」判定使用，避免另维护 id 列表。
+        keys: fx.map(([key]) => key),
         apply(p) {
           for (const [key, val] of fx) {
             const fn = FX[key];
@@ -607,9 +628,9 @@
     ['圆满 · 每 10 秒免疫一次伤害', ['flag', 'capPeriodicGuard']]
   ]);
   B('bloodVessel', '血络', '络', '体魄', 'rare', null, '', [
-    ['气血上限 <b>+12</b>，吸血 <b>+1%</b>', ['hp', 12], ['lifesteal', 0.01]],
-    ['气血上限 <b>+24</b>', ['hp', 12]],
-    ['圆满 · 击杀回复 2% 最大气血', ['killHeal', 0.02]]
+    ['击杀回复 <b>0.6%</b> 最大气血，气血上限 <b>+12</b>', ['killHeal', 0.006], ['hp', 12]],
+    ['击杀回复 <b>1.2%</b> 最大气血', ['killHeal', 0.006]],
+    ['圆满 · 击杀有 <b>20%</b> 概率掉落血珠（回复 <b>6%</b> 最大气血）', ['bloodVesselBeadChance', 0.2], ['bloodVesselBeadHeal', 0.06]]
   ]);
   B('jadeBone', '玉骨', '玉', '体魄', 'rare', null, '', [
     ['护盾 <b>+18</b>，每秒回复 <b>+0.15</b>', ['shield', 18], ['regen', 0.15]],
@@ -732,7 +753,7 @@
   B('crit', '灵台清明', '目', '心法', 'rare', null, '', [
     ['暴击率 <b>+8%</b>，暴击伤害 <b>+12%</b>', ['crit', 0.08], ['critDmg', 0.12]],
     ['暴击率 <b>+16%</b>，暴击伤害 <b>+24%</b>', ['crit', 0.08], ['critDmg', 0.12]],
-    ['圆满 · 暴击回复 2 点气血', ['critHeal', 2]]
+    ['圆满 · 暴击回复 <b>0.5%</b> 最大气血', ['critHeal', 0.005]]
   ]);
   B('pickup', '纳灵入怀', '纳', '心法', 'common', null, '', [
     ['拾取范围 <b>+38%</b>，修为获取 <b>+10%</b>', ['pickup', 0.38], ['xp', 0.1]],
@@ -837,7 +858,7 @@
   B('spring', '灵泉', '泉', '奇遇', 'common', null, '', [
     ['每秒回复 <b>+0.3</b>', ['regen', 0.3]],
     ['每秒回复 <b>+0.6</b>', ['regen', 0.3]],
-    ['圆满 · 进入新境回复 15% 气血', ['flag', 'capStageHeal']]
+    ['圆满 · 气血低于 <b>40%</b> 时，回血速度翻倍', ['flag', 'capLowHpRegen']]
   ]);
   B('swordTomb', '剑冢遗风', '冢', '奇遇', 'rare', null, '', [
     ['环绕法剑 <b>+1</b>', ['orbit', 1]],
@@ -876,6 +897,11 @@
     ['吸血 <b>+1.5%</b>，修为获取 <b>+6%</b>', ['lifesteal', 0.015], ['xp', 0.06]],
     ['吸血 <b>+3%</b>', ['lifesteal', 0.015]],
     ['圆满 · 击杀有概率回复气血', ['flag', 'capKillHealChance']]
+  ]);
+  B('bloodBead', '血珠', '珠', '奇遇', 'rare', null, '', [
+    ['击杀有 <b>15%</b> 概率掉落血珠（回复 <b>5%</b> 最大气血）', ['beadDrop', 0.15], ['beadHeal', 0.05]],
+    ['掉落概率提升至 <b>25%</b>', ['beadDrop', 0.10]],
+    ['圆满 · 血珠额外给予 <b>8</b> 点护盾', ['bloodBeadShield', 8]]
   ]);
 
   /* ---------- 剑修 · 飞剑（10） ---------- */
@@ -1034,10 +1060,10 @@
     ['伤害 <b>+10%</b>', ['dmg', 0.05]],
     ['圆满 · 剑修伤害 <b>+10%</b>', ['flag', 'capSwordMastery']]
   ]);
-  B('swordGen02', '剑骨', '骨', '体魄', 'common', 'sword', '', [
-    ['气血 <b>+10</b>，伤害 <b>+4%</b>', ['hp', 10], ['dmg', 0.04]],
-    ['气血 <b>+20</b>', ['hp', 10]],
-    ['圆满 · 剑修护盾 <b>+20</b>', ['flag', 'capSwordShield']]
+  B('swordDrink', '剑饮', '饮', '体魄', 'rare', 'sword', '', [
+    ['击杀回复 <b>0.5%</b> 最大气血，飞剑伤害 <b>+4%</b>', ['killHeal', 0.005], ['swordDmg', 0.04]],
+    ['击杀回复 <b>1%</b> 最大气血', ['killHeal', 0.005]],
+    ['圆满 · 飞剑命中有 <b>10%</b> 概率回复 <b>0.5%</b> 最大气血', ['swordDrinkLeechChance', 0.1], ['swordDrinkLeechHeal', 0.005]]
   ]);
   B('swordGen03', '剑步', '步', '身法', 'common', 'sword', '', [
     ['移速 <b>+4%</b>，闪避冷却 <b>-4%</b>', ['speed', 0.04], ['dashCd', 0.04]],
@@ -1475,6 +1501,13 @@
     ['伤害 <b>+12%</b>', ['dmg', 0.06]],
     ['圆满 · 释放功法后雷暴强化', ['flag', 'capThunderSkill']]
   ]);
+
+  /* 严格回血机缘：第 1 层就提供实际回复效果的机缘，用于池子保底、权重与验收统计。
+     只在圆满层给回复的卡（如背水、灵台清明）不计入。 */
+  const SUSTAIN_FX = new Set(['lifesteal', 'regen', 'killHeal', 'orbHeal', 'heal', 'critHeal', 'beadDrop']);
+  for (const u of UPGRADES) {
+    u.sustain = !!(u.tiers && u.tiers[0] && u.tiers[0].keys && u.tiers[0].keys.some((k) => SUSTAIN_FX.has(k)));
+  }
 
   const RELICS = [
     { id: 'burnSeal', name: '焚天古印', glyph: '焚', kind: '攻伐', desc: '燃烧伤害翻倍；燃烧中的妖物死亡时，将燃烧蔓延至附近一只妖物。', apply(p) { p.relicBurn = true; } },
@@ -2334,7 +2367,7 @@
       cls: clsKey, x: W / 2, y: 202, r: 7,
       hp: d.hp, maxHp: d.hp, speed: d.speed, baseSpeed: d.speed,
       atk: d.atk, attackInterval: d.interval, baseAttackInterval: d.interval,
-      critChance: d.crit, critMult: 1.8, damageMult: 1, areaMult: 1,
+      critChance: d.crit, critMult: 1.8, damageMult: 1, swordDamageMult: 1, areaMult: 1,
       pickup: 58, xpMult: 1, atkTimer: 0.3, attackCount: 0,
       facing: 1, moveX: 0, moveY: 0, walkT: 0,
       dashCd: 0, dashCdMax: 1.1, dashTime: 0, dashX: 1, dashY: 0,
@@ -2358,6 +2391,9 @@
       burnDpsMult: 1, shieldRegen: 0, shieldOnKill: 0, critHeal: 0, lowHpDamage: 0,
       fullHpDamage: 0, firstHitDamage: 0, xpShield: 0, rarityBoost: 0, slowAura: 0,
       orbHeal: 0, orbShield: 0, bossDamage: 0, killHeal: 0, invulnBonus: 0,
+      bloodBeadChance: 0, bloodBeadHeal: 0,
+      bloodVesselBeadChance: 0, bloodVesselBeadHeal: 0, bloodBeadShield: 0,
+      swordDrinkLeechChance: 0, swordDrinkLeechHeal: 0,
       frostPower: 0, swordRain: 0, hasteT: 0, counterT: 0, critRamp: 0, orbRelicCd: 0,
       swordRainTimer: 0, formationTimer: 0, meteorTimer: 20, thunderTimer: 30,
       fireNovaTimer: 20, iceRingTimer: 20, windTimer: 20, starfallTimer: 25,
@@ -2388,7 +2424,16 @@
     const openBranches = shuffled(branches).slice(0, BALANCE.boons.branchesOpen);
     const classPool = classBoons.filter((u) => !u.branch || openBranches.includes(u.branch));
     const universal = UPGRADES.filter((u) => !u.classes || !u.classes.length);
-    const generalPool = shuffled(universal).slice(0, BALANCE.boons.generalPool);
+    let generalPool = shuffled(universal).slice(0, BALANCE.boons.generalPool);
+    // 回复供给保底：通用池至少含 N 条严格回血机缘，不足则从池外补、从池内非回血卡换掉。
+    const sustainCount = generalPool.filter((u) => u.sustain).length;
+    const sustainNeed = BALANCE.heal.sustainPoolGuarantee - sustainCount;
+    if (sustainNeed > 0) {
+      const outside = shuffled(universal.filter((u) => u.sustain && !generalPool.includes(u))).slice(0, sustainNeed);
+      const dropCount = Math.min(outside.length, generalPool.filter((u) => !u.sustain).length);
+      const drop = shuffled(generalPool.filter((u) => !u.sustain)).slice(0, dropCount);
+      generalPool = generalPool.filter((u) => !drop.includes(u)).concat(outside.slice(0, dropCount));
+    }
     p.openBranches = openBranches;
     p.boonPool = new Set([...classPool, ...generalPool].map((u) => u.id));
     p.boonPity = 0;
@@ -3162,6 +3207,9 @@
     if (p.regen > 0) push('回血', p.regen.toFixed(1) + ' / 秒');
     if (p.thorns > 0) push('反伤', '+' + Math.round(p.thorns));
     if (p.killHeal > 0) push('击杀回血', '+' + daoPct(p.killHeal, 1));
+    push('进境回血', '+' + Math.round(BALANCE.heal.stageHealPct * 100) + '%');
+    if (p.bloodBeadChance > 0) push('血珠掉落', daoPct(p.bloodBeadChance, 0));
+    if (p.critHeal > 0) push('暴击回血', daoPct(p.critHeal, 1) + ' 气血');
     if (p.pickup !== 58) push('拾取范围', `${Math.round(p.pickup)}`);
     if (p.xpMult > 1) push('修为加成', '×' + p.xpMult.toFixed(2));
     if (p.pierce > 0) push('穿透', '+' + p.pierce);
@@ -3465,6 +3513,8 @@
     if (u.classes && u.classes.length) w *= BALANCE.boons.classWeight;
     // 已持有且未圆满：加权出现，让本局主构筑能顺着往上叠。
     if (isOwnedUnfinished(u, p)) w *= BALANCE.boons.ownedWeight;
+    // 回复向机缘加权：避免被同脉输出卡完全淹没。
+    if (u.sustain) w *= BALANCE.heal.sustainWeightMult;
     if (p.rarityBoost > 0) {
       if (u.rarity === 'rare') w *= 1 + p.rarityBoost;
       else if (u.rarity === 'epic') w *= 1 + p.rarityBoost * 2;
@@ -3564,6 +3614,7 @@
     const totalWeight = classWeight + universalWeight;
     return {
       total: available.length,
+      sustain: available.filter((u) => u.sustain).length,
       classSpecific,
       universal,
       classWeight,
@@ -3878,10 +3929,7 @@
         addEffect('ring', { x: e.x, y: e.y, r0: 1, r1: 16, color: '#ffd48b', life: 0.22, width: 1 });
         if (p.relicCritHeal) {
           p.hp = Math.min(p.maxHp, p.hp + 2);
-          game.orbs.push({
-            x: e.x + rand(-4, 4), y: e.y + rand(-2, 4), vx: rand(-20, 20), vy: rand(-40, -12),
-            value: 4, kind: 'heal', age: 0, phase: rand(0, TAU), collected: false
-          });
+          spawnHealOrb(e.x + rand(-4, 4), e.y + rand(-2, 4), 4);
         }
         if (p.critThunder) {
           drawLightning(e.x, e.y, '#d8c0ff', true, 1.6, 0.16);
@@ -3901,6 +3949,8 @@
           }
         }
         if (p.capCritHeal) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02);
+        // 灵台清明 · 圆满：critHeal 按最大气血比例回复（旧版为固定点数且未被读取）。
+        if (p.critHeal > 0) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * p.critHeal);
         if (p.capCritShield) {
           p.shield += 1;
           p.shieldMax = Math.max(p.shieldMax, p.shield);
@@ -4101,6 +4151,17 @@
     }
   }
 
+  // 统一治疗光点入口：基础掉落、血玉扳指、血珠都从这里生成。
+  function spawnHealOrb(x, y, value, opts = {}) {
+    game.orbs.push({
+      x, y,
+      vx: opts.vx ?? rand(-20, 20),
+      vy: opts.vy ?? rand(-40, -12),
+      value, kind: 'heal', bloodBead: !!opts.bloodBead,
+      age: 0, phase: rand(0, TAU), collected: false
+    });
+  }
+
   function killEnemy(e) {
     if (e.dead) return;
     e.dead = true;
@@ -4160,6 +4221,17 @@
       if (p.capKillHaste) p.hasteT = 3;
       if (p.relicKillHaste) p.hasteT = Math.max(p.hasteT || 0, 2.5);
       if (p.killHeal > 0) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * p.killHeal);
+      // 基础治疗光点掉落：让「医者」「引魂」的治疗光点加成有可加成的对象。
+      if (Math.random() < BALANCE.heal.healOrbDropChance) {
+        spawnHealOrb(e.x, e.y, BALANCE.heal.healOrbValue);
+      }
+      // 血珠：通用机缘与血络圆满共用同一掉落入口，概率与回复量都来自机缘层定义。
+      if (p.bloodBeadChance > 0 && Math.random() < p.bloodBeadChance) {
+        spawnHealOrb(e.x, e.y, p.maxHp * p.bloodBeadHeal, { bloodBead: true });
+      }
+      if (p.bloodVesselBeadChance > 0 && Math.random() < p.bloodVesselBeadChance) {
+        spawnHealOrb(e.x, e.y, p.maxHp * p.bloodVesselBeadHeal, { bloodBead: true });
+      }
       if (p.shieldOnKill > 0) {
         p.shield += p.shieldOnKill;
         p.shieldMax = Math.max(p.shieldMax, p.shield);
@@ -4348,6 +4420,7 @@
     const speed = (p.projSpeed || 330) * (opts.speedMult || 1);
     const angle = opts.angle ?? Math.atan2(target.y - p.y, target.x - p.x);
     const damage = opts.damage ?? rollDamage(1);
+    const swordDamage = damage.amount * (p.swordDamageMult || 1);
     game.projectiles.push({
       type: opts.big ? 'greatsword' : 'sword',
       x: p.x + Math.cos(angle) * 9,
@@ -4357,7 +4430,7 @@
       r: opts.big ? 3 : 2,
       life: opts.life || 1.25,
       maxLife: opts.life || 1.25,
-      damage: damage.amount, crit: damage.crit,
+      damage: swordDamage, crit: damage.crit,
       hitsLeft: opts.pierce ?? (1 + p.pierce + (p.capPhaseSword ? 2 : 0)),
       hitIds: new Set(),
       color: d.color, trail: [], angle
@@ -4483,7 +4556,7 @@
           vx: Math.cos(angle) * 320,
           vy: Math.sin(angle) * 320,
           r: 3, life: 1.25, maxLife: 1.25,
-          damage: damage.amount, crit: damage.crit,
+          damage: damage.amount * (p.swordDamageMult || 1), crit: damage.crit,
           hitsLeft: 1, hitIds: new Set(),
           color: d.light, trail: [], angle, skill: true
         });
@@ -4989,13 +5062,14 @@
         game.flash = Math.max(game.flash, 0.15);
         game.flashColor = '#9fe8d3';
         const p = game.player;
+        // 基础进境回血：时间驱动，不依赖清怪效率，覆盖“怪变多、清不动”的窗口。
+        if (p && p.hp < p.maxHp) {
+          p.hp = Math.min(p.maxHp, p.hp + p.maxHp * BALANCE.heal.stageHealPct);
+          addText(p.x, p.y - 18, '进境 · 回气', '#8fe2c9', 8, 0.8, -18);
+        }
         if (p && p.relicStageHeal) {
           p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.08);
           addText(p.x, p.y - 18, '无字碑 · 回气', '#8fe2c9', 8, 0.8, -18);
-        }
-        if (p && p.capStageHeal) {
-          p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.15);
-          addText(p.x, p.y - 18, '灵泉 · 回气', '#8fe2c9', 8, 0.8, -18);
         }
       }
     }
@@ -5108,7 +5182,12 @@
     if (p.shieldMax > 0 && p.shield < p.shieldMax && p.shieldTimer <= 0) {
       p.shield = Math.min(p.shieldMax, p.shield + dt * (12 + (p.shieldRegen || 0) + (p.shieldRegenBonus ? 12 : 0)));
     }
-    if (p.regen > 0 && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + p.regen * dt);
+    if (p.regen > 0 && p.hp < p.maxHp) {
+      // 灵泉 · 圆满：低血时回血速度翻倍。
+      const regenMult = p.capLowHpRegen && p.hp / p.maxHp < BALANCE.heal.lowHpRegenThreshold
+        ? BALANCE.heal.lowHpRegenMult : 1;
+      p.hp = Math.min(p.maxHp, p.hp + p.regen * regenMult * dt);
+    }
     if (p.capLowShield && !p.lowShieldGiven && p.hp / p.maxHp < 0.3) {
       p.lowShieldGiven = true;
       p.shieldMax += 30;
@@ -5991,6 +6070,11 @@
               fromX: pr.x - pr.vx * 0.02, fromY: pr.y - pr.vy * 0.02
             });
             addEffect('hit', { x: pr.x, y: pr.y, angle: Math.atan2(pr.vy, pr.vx), color: pr.color, life: 0.16 });
+            // 剑饮 · 圆满：飞剑命中概率回血，概率与回复量来自机缘层定义。
+            if (p && p.swordDrinkLeechChance > 0 && Math.random() < p.swordDrinkLeechChance) {
+              p.hp = Math.min(p.maxHp, p.hp + p.maxHp * p.swordDrinkLeechHeal);
+              addText(p.x, p.y - 16, '剑饮', '#8fe2c9', 7, 0.5, -18);
+            }
             pr.hitsLeft--;
             if (pr.hitsLeft <= 0) {
               pr.dead = true;
@@ -6066,6 +6150,11 @@
           p.hp = Math.min(p.maxHp, p.hp + heal);
           if (p.capOverhealShield && p.hp >= p.maxHp) {
             p.shield += 4;
+            p.shieldMax = Math.max(p.shieldMax, p.shield);
+          }
+          // 血珠 · 圆满：拾取血珠额外获得护盾，数值来自机缘层定义。
+          if (orb.bloodBead && p.bloodBeadShield > 0) {
+            p.shield += p.bloodBeadShield;
             p.shieldMax = Math.max(p.shieldMax, p.shield);
           }
           addText(p.x, p.y - 16, '+' + Math.round(heal), '#8fe2c9', 8, 0.7, -18);
