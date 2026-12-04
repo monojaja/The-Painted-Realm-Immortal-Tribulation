@@ -23,8 +23,8 @@
         { t: 104, name: '第五境 · 墨山巅' }
       ],
       bossTime: 120, bossType: 'boss', bossName: '墨山君',
-      bossHp: 1100, bossHpPerLevel: 58, bossDamage: 22,
-      hpScale: 1, dmgScale: 1, xpScale: 1,
+      bossHp: 3200, bossHpPerLevel: 58, bossDamage: 22,
+      hpScale: 1, dmgScale: 1, xpScale: 1.7,
       eliteTideAt: 88,
       pool: [
         { type: 'inkling', w: 55, from: 0 },
@@ -44,8 +44,8 @@
         { t: 108, name: '第五境 · 无相殿' }
       ],
       bossTime: 135, bossType: 'boss2', bossName: '无相僧',
-      bossHp: 2400, bossHpPerLevel: 72, bossDamage: 26,
-      hpScale: 1.18, dmgScale: 1.12, xpScale: 1.25,
+      bossHp: 6000, bossHpPerLevel: 72, bossDamage: 26,
+      hpScale: 1, dmgScale: 1.12, xpScale: 0.5,
       eliteTideAt: 100,
       pool: [
         { type: 'monk', w: 50, from: 0 },
@@ -66,8 +66,8 @@
         { t: 120, name: '第五境 · 万剑台' }
       ],
       bossTime: 150, bossType: 'boss4', bossName: '残剑仙',
-      bossHp: 3200, bossHpPerLevel: 84, bossDamage: 28,
-      hpScale: 1.38, dmgScale: 1.25, xpScale: 1.5,
+      bossHp: 9000, bossHpPerLevel: 84, bossDamage: 28,
+      hpScale: 1.17, dmgScale: 1.25, xpScale: 0.42,
       eliteTideAt: 110,
       pool: [
         { type: 'swordSpirit', w: 34, from: 0 },
@@ -88,8 +88,8 @@
         { t: 132, name: '第五境 · 霞顶' }
       ],
       bossTime: 165, bossType: 'boss5', bossName: '丹霞老祖',
-      bossHp: 4200, bossHpPerLevel: 96, bossDamage: 31,
-      hpScale: 1.62, dmgScale: 1.4, xpScale: 1.8,
+      bossHp: 13000, bossHpPerLevel: 96, bossDamage: 31,
+      hpScale: 1.38, dmgScale: 1.4, xpScale: 0.48,
       eliteTideAt: 120,
       pool: [
         { type: 'danPuppet', w: 34, from: 0 },
@@ -110,8 +110,8 @@
         { t: 144, name: '第五境 · 轮回台' }
       ],
       bossTime: 180, bossType: 'boss3', bossName: '天劫化身',
-      bossHp: 5200, bossHpPerLevel: 108, bossDamage: 34,
-      hpScale: 1.9, dmgScale: 1.58, xpScale: 2.1,
+      bossHp: 18000, bossHpPerLevel: 108, bossDamage: 34,
+      hpScale: 1.62, dmgScale: 1.58, xpScale: 0.44,
       eliteTideAt: 130,
       pool: [
         { type: 'lantern', w: 36, from: 0 },
@@ -180,6 +180,8 @@
     start: $('start-screen'),
     levelup: $('levelup-screen'),
     pause: $('pause-screen'),
+    daojiLevelup: $('daoji-levelup'),
+    daojiPause: $('daoji-pause'),
     end: $('end-screen'),
     classGrid: $('class-grid'),
     chosenName: $('chosen-name'),
@@ -205,6 +207,7 @@
     toast: $('toast'),
     banner: $('banner'),
     upgradeGrid: $('upgrade-grid'),
+    rerollBtn: $('reroll-btn'),
     luLevel: $('lu-level'),
     endEyebrow: $('end-eyebrow'),
     endTitle: $('end-title'),
@@ -226,7 +229,9 @@
     metaMsg: $('meta-msg'),
     resetSave: $('reset-save'),
     interludeScreen: $('interlude-screen'),
+    interludeBody: $('interlude-body'),
     interludeGrid: $('interlude-grid'),
+    daojiInterlude: $('daoji-interlude'),
     interludeCopy: $('interlude-copy'),
     interludeHint: $('interlude-hint'),
     starterScreen: $('starter-screen'),
@@ -238,6 +243,92 @@
   /* ============================================================
      DATA
      ============================================================ */
+  /* 难度平衡参数：所有随章 / 随时间的缩放、刷怪节奏与成长曲线都从这里读取。
+     只读快照通过 window.__INK__.balance 暴露给平衡烟测。 */
+  const BALANCE = {
+    spawn: {
+      enemyCap: 34,
+      intervalBase: 1.28,
+      intervalTimeSlope: 0.0057,
+      intervalChapterSlope: 0.05,
+      intervalFloor: 0.97,
+      intervalJitter: [0.82, 1.18],
+      waveBase: 1,
+      waveChapterBonus: 1,
+      waveThresholds: [51, 109],
+      waveMax: 4,
+      stopBeforeBoss: 12,
+      eliteFirstAt: 35,
+      eliteOtherAt: 28,
+      eliteEvery: 24,
+      eliteBeforeBoss: 10,
+      eliteTideBase: 6,
+      eliteTidePerChapter: 2,
+      eliteTideHpBonus: 1.15
+    },
+    enemy: {
+      hpTimeDivisor: 138,
+      hpQuadDivisor: 140,
+      hpQuadCoeff: 0.3,
+      dmgTimeDivisor: 220,
+      eliteHp: 3.1,
+      eliteRadius: 1.24,
+      eliteSpeed: 0.94,
+      eliteDamage: 1.25,
+      eliteXp: 2.4,
+      contactDamageMult: 0.51
+    },
+    boss: {
+      levelHpMultTier1: 0,
+      levelHpMultHard: 0.5
+    },
+    environment: {
+      firstAt: 15,
+      firstOtherAt: 10,
+      damageBase: 9,
+      damagePerChapter: 0.22,
+      damagePerStage: 0.06,
+      intervalBase: 10.5,
+      intervalPerChapter: 0.9,
+      intervalPerStage: 0.45,
+      intervalFloor: 4.5,
+      intervalJitter: [0.85, 1.2]
+    },
+    xp: {
+      firstNext: 26,
+      base: 18,
+      perLevel: 12,
+      powBase: 1.3,
+      powMult: 2,
+      softCap: 28,
+      quad: 20
+    },
+    growth: {
+      damagePerLevel: 0.0285,
+      attackSpeedEvery: 3,
+      attackIntervalMult: 0.966
+    },
+    boons: {
+      classWeight: 5,
+      ownedWeight: 2.5,
+      kindMax: 2,
+      baseChoices: 3,
+      extraChoice: 4,
+      branchesOpen: 2,
+      generalPool: 42,
+      rerolls: 3,
+      pityEvery: 3,
+      rarityWeights: { common: 60, rare: 29, epic: 11 }
+    }
+  };
+  function deepFreeze(o) {
+    if (!o || typeof o !== 'object' || Object.isFrozen(o)) return o;
+    Object.freeze(o);
+    for (const v of Object.values(o)) deepFreeze(v);
+    return o;
+  }
+  deepFreeze(BALANCE);
+
   const CLASS_DATA = {
     sword: {
       name: '青莲剑宗', tag: '剑修', glyph: '剑',
@@ -293,9 +384,9 @@
   };
 
   const RARITY = {
-    common: { label: '凡品', weight: 60 },
-    rare: { label: '玄品', weight: 29 },
-    epic: { label: '秘品', weight: 11 }
+    common: { label: '凡品', weight: BALANCE.boons.rarityWeights.common },
+    rare: { label: '玄品', weight: BALANCE.boons.rarityWeights.rare },
+    epic: { label: '秘品', weight: BALANCE.boons.rarityWeights.epic }
   };
 
   /* 机缘效果原语：每条机缘的三层都由这些小函数组合而成。
@@ -1526,6 +1617,7 @@
 
   let BACKGROUND = null;
   let lastFrame = performance.now();
+  let framePaused = false;
   let toastTimeout = null;
   let metaMsgTimer = null;
   let lastRelicSig = '';
@@ -2258,6 +2350,8 @@
       relicDashSpeed: false, speedBoostT: 0, relicOrbPull: false, relicStageHeal: false, relicDao: false,
       hitCount: 0,
       critThunder: false, sampleCapstone: false, taken: {}, upgradeCount: 0, lastHurt: 0,
+      // 本局机缘池：只开两条支脉 + 本脉通用 + 随机通用；重掷与保底按局重置。
+      boonPool: null, openBranches: [], boonPity: 0, rerolls: BALANCE.boons.rerolls,
       // 200 条机缘共用的数值字段；capX 类质变标记在触发时动态写入，未写入即为 falsy。
       extraShots: 0, explodeChance: 0, frostNovaChance: 0, formationTimerMax: 0,
       chainJumps: 0, chainDamage: 0, stormChance: 0, damageReduction: 0, thorns: 0,
@@ -2274,13 +2368,41 @@
     };
   }
 
+  function shuffled(list) {
+    const out = list.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(rng() * (i + 1));
+      const tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
+    }
+    return out;
+  }
+
+  // 每局只开本脉两条支脉：支脉 20 + 本脉通用 10 + 通用随机 42 = 72 条。
+  // 收窄池子让第一条主构筑在第一章末成型，避免 200 条机缘把成长稀释掉。
+  function selectRunBoons(p) {
+    if (!p) return null;
+    const classBoons = UPGRADES.filter((u) => u.classes && u.classes.includes(p.cls));
+    const branches = [...new Set(classBoons.filter((u) => u.branch).map((u) => u.branch))];
+    const openBranches = shuffled(branches).slice(0, BALANCE.boons.branchesOpen);
+    const classPool = classBoons.filter((u) => !u.branch || openBranches.includes(u.branch));
+    const universal = UPGRADES.filter((u) => !u.classes || !u.classes.length);
+    const generalPool = shuffled(universal).slice(0, BALANCE.boons.generalPool);
+    p.openBranches = openBranches;
+    p.boonPool = new Set([...classPool, ...generalPool].map((u) => u.id));
+    p.boonPity = 0;
+    p.rerolls = BALANCE.boons.rerolls;
+    return p.boonPool;
+  }
+
   function resetRun(clsKey) {
     if (!CLASS_DATA[clsKey]) clsKey = 'sword';
     game.cls = clsKey;
     game.time = 0;
     game.level = 1;
     game.xp = 0;
-    game.xpNext = 26;
+    game.xpNext = BALANCE.xp.firstNext;
     game.kills = 0;
     game.enemies = [];
     game.projectiles = [];
@@ -2298,7 +2420,7 @@
     game.bossDefeated = false;
     game.pendingWin = 0;
     game.spawnTimer = 1.1;
-    game.nextElite = 45;
+    game.nextElite = BALANCE.spawn.eliteFirstAt;
     game.stageIndex = 0;
     game.chapterIndex = 0;
     game.chapterTime = 0;
@@ -2320,6 +2442,7 @@
     game.hitstop = 0;
     game.choices = [];
     game.player = makePlayer(clsKey);
+    selectRunBoons(game.player);
 
     dom.artName.textContent = CLASS_DATA[clsKey].skill;
     dom.artGlyph.textContent = CLASS_DATA[clsKey].skillGlyph;
@@ -2408,7 +2531,7 @@
     game.chapterKillsStart = game.kills;
     game.chapterStats = null;
     game.spawnTimer = 1.0;
-    game.nextElite = 24;
+    game.nextElite = idx === 0 ? BALANCE.spawn.eliteFirstAt : BALANCE.spawn.eliteOtherAt;
     game.eliteTideDone = false;
     game.bossSpawned = false;
     game.bossDefeatedThisChapter = false;
@@ -2422,7 +2545,7 @@
     game.fields = [];
     game.interlude = null;
     game.interludeStep = 'root';
-    game.envTimer = 6;
+    game.envTimer = idx === 0 ? BALANCE.environment.firstAt : BALANCE.environment.firstOtherAt;
     game.envCount = 0;
     const p = game.player;
     if (p) {
@@ -2487,6 +2610,7 @@
   function pauseGame() {
     if (game.state !== 'playing') return;
     game.state = 'paused';
+    renderDaojiPanel(dom.daojiPause, game.player);
     dom.pause.classList.remove('is-hidden');
   }
 
@@ -2494,6 +2618,7 @@
     if (game.state !== 'paused') return;
     game.state = 'playing';
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
   }
 
@@ -2650,7 +2775,20 @@
     AudioFX.level();
   }
 
+  function setInterludeDaoji(visible) {
+    if (!dom.daojiInterlude || !dom.interludeBody) return;
+    dom.daojiInterlude.classList.toggle('is-hidden', !visible);
+    dom.interludeBody.classList.toggle('has-daoji', visible);
+    if (visible) {
+      renderDaojiPanel(dom.daojiInterlude, game.player, { syncHeight: true, grid: dom.interludeGrid });
+    } else {
+      dom.daojiInterlude.style.height = '';
+      dom.daojiInterlude.innerHTML = '';
+    }
+  }
+
   function renderInterlude() {
+    setInterludeDaoji(false);
     if (game.interludeStep === 'root') {
       dom.interludeHint.innerHTML = '择一项际遇 · 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择';
       dom.interludeGrid.innerHTML = `
@@ -2687,6 +2825,7 @@
     dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
     dom.interludeGrid.classList.toggle('four', game.interludeUpgrades.length === 4);
     dom.interludeGrid.innerHTML = game.interludeUpgrades.map((u, i) => upgradeCardHtml(u, i, { reward: true, kind: 'upgrade' })).join('');
+    setInterludeDaoji(true);
     dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
       card.addEventListener('click', () => pickInterludeUpgrade(Number(card.dataset.index)));
     });
@@ -2847,6 +2986,276 @@
     return String(html).replace(/<[^>]*>/g, '');
   }
 
+  /* ============================================================
+     DAOJI PANEL · 道基
+     ============================================================ */
+  const DAO_KIND_ORDER = ['攻伐', '身法', '体魄', '术法', '功法', '心法', '功能', '奇遇'];
+  // 效果无法被数值行解释的秘品：机制本身（剑雨 / 符阵 / 闪避震波 / 暴击引雷 / 环绕法剑）。
+  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09']);
+  const UPGRADE_BY_ID = new Map(UPGRADES.map((u) => [u.id, u]));
+  const UPGRADE_ORDER = new Map(UPGRADES.map((u, i) => [u.id, i]));
+
+  const daoPct = (v, digits = 0) => (Number(v || 0) * 100).toFixed(digits) + '%';
+
+  function daoOwnedBoons(p) {
+    return Object.entries(p.taken || {})
+      .map(([id, stack]) => ({ u: UPGRADE_BY_ID.get(id), stack }))
+      .filter((x) => x.u && x.stack > 0)
+      .sort((a, b) => (UPGRADE_ORDER.get(a.u.id) || 0) - (UPGRADE_ORDER.get(b.u.id) || 0));
+  }
+
+  function daoBuildGroups(p) {
+    const map = new Map(DAO_KIND_ORDER.map((k) => [k, []]));
+    for (const item of daoOwnedBoons(p)) {
+      const { u, stack } = item;
+      const tiers = Array.isArray(u.tiers) ? u.tiers : [];
+      const tier = tiers[Math.min(stack - 1, tiers.length - 1)] || { desc: '' };
+      const isCapstone = stack >= u.max && u.rarity !== 'epic';
+      if (map.has(u.kind)) map.get(u.kind).push({ u, stack, tier, isCapstone });
+    }
+    return DAO_KIND_ORDER.map((kind) => ({ kind, items: map.get(kind) })).filter((g) => g.items.length);
+  }
+
+  function daoBoonHtml(item) {
+    const { u, stack, tier, isCapstone } = item;
+    const name = isCapstone ? `${u.name}·圆满` : u.name;
+    const tag = u.branch ? `<span class="daoji-tag">${u.branch}</span>` : '';
+    const pips = Array.from({ length: u.max }, (_, i) => `<i class="${i < stack ? 'filled' : ''}"></i>`).join('');
+    return `<div class="daoji-boon${isCapstone ? ' is-capstone' : ''}" data-boon-id="${u.id}" title="${stripTags(tier.desc)}">`
+      + `<span class="daoji-boon-glyph">${u.glyph}</span>`
+      + `<span class="daoji-boon-name">${name}</span>`
+      + tag
+      + `<span class="daoji-pips" aria-hidden="true">${pips}</span>`
+      + '</div>';
+  }
+
+  function daoAnomalies(p) {
+    const conditions = [];
+    if (p.lowHpDamage > 0) conditions.push(`气血低于 35% 时伤害 +${daoPct(p.lowHpDamage)}`);
+    if (p.fullHpDamage > 0) conditions.push(`对满血妖物伤害 +${daoPct(p.fullHpDamage)}`);
+    if (p.firstHitDamage > 0) conditions.push(`首次命中伤害 +${daoPct(p.firstHitDamage)}`);
+    if (p.execute > 0) conditions.push(`对气血低于 30% 的妖物伤害 +${daoPct(p.execute)}`);
+    const capstones = [];
+    const epics = [];
+    for (const { u, stack } of daoOwnedBoons(p)) {
+      const tiers = Array.isArray(u.tiers) ? u.tiers : [];
+      if (u.rarity === 'epic') {
+        if (DAO_MECHANIC_EPICS.has(u.id)) epics.push({ name: u.name, desc: (tiers[0] || {}).desc || '' });
+      } else if (stack >= u.max) {
+        capstones.push({ name: u.name, desc: (tiers[tiers.length - 1] || {}).desc || '' });
+      }
+    }
+    const relics = (p.relics || []).map((id) => relicById(id)).filter(Boolean)
+      .map((r) => ({ name: r.name, desc: r.desc }));
+    return { conditions, capstones, epics, relics };
+  }
+
+  function daoAnomalyGroup(key, title, rows) {
+    if (!rows.length) return '';
+    const body = rows.map((row) => {
+      if (typeof row === 'string') return `<div class="daoji-anomaly-row">${row}</div>`;
+      return `<div class="daoji-anomaly-row"><b>${row.name}</b><span>${row.desc}</span></div>`;
+    }).join('');
+    return `<div class="daoji-anomaly-group" data-anomaly="${key}"><h4 class="daoji-group-title">${title}</h4>${body}</div>`;
+  }
+
+  function daoStats(player) {
+    const p = player;
+    const base = CLASS_DATA[p.cls] || CLASS_DATA.sword;
+    const pct = daoPct;
+    const mult = (v) => '×' + Number(v || 0).toFixed(2);
+    const secs = (v) => Number(v || 0).toFixed(1) + 's';
+    const perSecond = (v) => Number(v || 0).toFixed(2) + ' 次/秒';
+    const attackSpeed = 1 / Math.max(0.0001, p.attackInterval);
+    const baseAttackSpeed = 1 / Math.max(0.0001, base.interval);
+    return [
+      {
+        id: 'hp', label: '气血',
+        text: `${Math.ceil(p.hp)} / ${Math.ceil(p.maxHp)}`,
+        baseText: `${Math.ceil(base.hp)}`,
+        hint: '当前气血与上限；受击时先从护盾扣除。',
+        raw: { current: p.hp, max: p.maxHp, baseMax: base.hp }
+      },
+      {
+        id: 'shield', label: '护盾',
+        text: `${Math.ceil(p.shield || 0)} / ${Math.ceil(p.shieldMax || 0)}`,
+        baseText: '0',
+        hint: '护盾会先于气血吸收伤害；脱战后自动回复。',
+        raw: { current: p.shield || 0, max: p.shieldMax || 0 }
+      },
+      {
+        id: 'damage', label: '伤害',
+        text: mult(p.damageMult),
+        baseText: mult(1),
+        hint: '所有伤害的总倍率。',
+        raw: { mult: p.damageMult, base: 1 }
+      },
+      {
+        id: 'attackSpeed', label: '攻速',
+        text: perSecond(attackSpeed),
+        baseText: baseAttackSpeed.toFixed(2),
+        hint: '每秒自动出手次数，由出招间隔换算。',
+        raw: { perSecond: attackSpeed, base: baseAttackSpeed }
+      },
+      {
+        id: 'critChance', label: '暴击率',
+        text: pct(p.critChance),
+        baseText: pct(base.crit),
+        hint: '每次命中触发暴击的概率，可超过 100%。',
+        raw: { chance: p.critChance, base: base.crit }
+      },
+      {
+        id: 'critDamage', label: '暴击伤害',
+        text: pct(p.critMult),
+        baseText: pct(1.8),
+        hint: '暴击时的伤害倍率。',
+        raw: { mult: p.critMult, base: 1.8 }
+      },
+      {
+        id: 'moveSpeed', label: '移速',
+        text: `${Math.round(p.speed)}`,
+        baseText: `${Math.round(base.speed)}`,
+        hint: '移动速度（像素 / 秒）。',
+        raw: { speed: p.speed, base: base.speed }
+      },
+      {
+        id: 'lifesteal', label: '吸血',
+        text: pct(p.lifesteal, 1),
+        baseText: '0%',
+        hint: '造成伤害时转化为气血的比例。',
+        raw: { rate: p.lifesteal, base: 0 }
+      },
+      {
+        id: 'area', label: '范围',
+        text: mult(p.areaMult),
+        baseText: mult(1),
+        hint: '范围伤害与领域技能的半径倍率。',
+        raw: { mult: p.areaMult, base: 1 }
+      },
+      {
+        id: 'damageReduction', label: '减伤',
+        text: pct(p.damageReduction),
+        baseText: '0%',
+        hint: '受到伤害的减免比例，上限 60%。',
+        raw: { rate: p.damageReduction, base: 0, cap: 0.6 }
+      },
+      {
+        id: 'dashCooldown', label: '闪避冷却',
+        text: secs(p.dashCdMax),
+        baseText: '1.1s',
+        hint: '踏风闪避的冷却时间。',
+        raw: { seconds: p.dashCdMax, base: 1.1 }
+      },
+      {
+        id: 'skill', label: '功法',
+        text: `冷却 ${secs(p.skillMax)} · 伤害 ${mult(p.skillPower)}`,
+        baseText: `${secs(base.skillMax)} · ×1.00`,
+        hint: '主动功法的冷却与伤害倍率。',
+        raw: { cooldown: p.skillMax, power: p.skillPower, baseCooldown: base.skillMax, basePower: 1 }
+      }
+    ];
+  }
+
+  function daoOtherStats(p) {
+    const rows = [];
+    const push = (label, text) => rows.push({ label, text });
+    if (p.regen > 0) push('回血', p.regen.toFixed(1) + ' / 秒');
+    if (p.thorns > 0) push('反伤', '+' + Math.round(p.thorns));
+    if (p.killHeal > 0) push('击杀回血', '+' + daoPct(p.killHeal, 1));
+    if (p.pickup !== 58) push('拾取范围', `${Math.round(p.pickup)}`);
+    if (p.xpMult > 1) push('修为加成', '×' + p.xpMult.toFixed(2));
+    if (p.pierce > 0) push('穿透', '+' + p.pierce);
+    if (p.orbit > 0) push('环绕法剑', String(p.orbit));
+    if (p.chain > 0) push('连锁目标', String(1 + p.chain));
+    if (p.chainJumps > 0) push('连锁跳数', '+' + p.chainJumps);
+    if (p.chainDamage > 0) push('连锁伤害', '+' + daoPct(p.chainDamage));
+    if (p.burnChance > 0) push('燃烧几率', daoPct(p.burnChance));
+    if (p.burnDpsMult > 1) push('燃烧强度', '×' + p.burnDpsMult.toFixed(2));
+    if (p.frostOnHit) push('霜寒', '已激活');
+    if (p.explodeChance > 0) push('爆炸几率', daoPct(p.explodeChance));
+    if (p.frostNovaChance > 0) push('冰爆几率', daoPct(p.frostNovaChance));
+    if (p.stormChance > 0) push('风暴几率', daoPct(p.stormChance));
+    if (p.projSpeed !== 330) push('弹道速度', '×' + (p.projSpeed / 330).toFixed(2));
+    if (p.extraShots > 0) push('额外弹道', '+' + p.extraShots);
+    if (p.shieldRegen > 0) push('护盾再生', '+' + p.shieldRegen.toFixed(1) + ' / 秒');
+    if (p.rarityBoost > 0) push('稀有度加成', '+' + daoPct(p.rarityBoost));
+    if (p.slowAura > 0) push('减速光环', daoPct(p.slowAura));
+    if (p.xpShield > 0) push('修为转护盾', '+' + p.xpShield);
+    if (p.orbHeal > 0) push('灵珠回血', '+' + p.orbHeal);
+    return rows;
+  }
+
+  function daoStatHtml(s) {
+    return `<div class="daoji-stat" data-stat-id="${s.id}" title="${s.hint}">`
+      + `<span class="daoji-stat-label">${s.label}</span>`
+      + `<b class="daoji-stat-value">${s.text}</b>`
+      + `<small class="daoji-stat-base">初始 ${s.baseText}</small>`
+      + '</div>';
+  }
+
+  function syncDaojiHeight(panel, grid) {
+    if (!panel || !grid) return;
+    if (window.matchMedia('(max-width: 760px)').matches) {
+      panel.style.height = '';
+      return;
+    }
+    requestAnimationFrame(() => {
+      const h = grid.getBoundingClientRect().height;
+      if (h > 0) panel.style.height = Math.round(h) + 'px';
+    });
+  }
+
+  function renderDaojiPanel(panel, p, opts = {}) {
+    if (!panel) return;
+    if (!p) {
+      panel.innerHTML = '';
+      panel.classList.add('is-hidden');
+      return;
+    }
+    panel.classList.remove('is-hidden');
+    const stats = daoStats(p);
+    const others = daoOtherStats(p);
+    const groups = daoBuildGroups(p);
+    const anomalies = daoAnomalies(p);
+    const distinct = Object.keys(p.taken || {}).length;
+    const clsName = CLASS_DATA[p.cls] ? CLASS_DATA[p.cls].name : '';
+    const anomalyHtml = daoAnomalyGroup('condition', '条件加成', anomalies.conditions)
+      + daoAnomalyGroup('capstone', '圆满质变', anomalies.capstones)
+      + daoAnomalyGroup('epic', '秘品', anomalies.epics)
+      + daoAnomalyGroup('relic', '遗物被动', anomalies.relics);
+    const fold = opts.fold !== undefined ? !!opts.fold : window.innerWidth <= 760;
+    const section = (cls, title, body, open = false) => (fold
+      ? `<details class="${cls} daoji-fold"${open ? ' open' : ''}><summary class="daoji-title">${title}</summary>${body}</details>`
+      : `<section class="${cls}"><h3 class="daoji-title">${title}</h3>${body}</section>`);
+    const coreBody = `<div class="daoji-grid">${stats.map(daoStatHtml).join('')}</div>`;
+    const othersHtml = others.length
+      ? `<details class="daoji-others"><summary>其他</summary><div class="daoji-other-grid">${others.map((r) => `<div class="daoji-other"><span>${r.label}</span><b>${r.text}</b></div>`).join('')}</div></details>`
+      : '';
+    const buildBody = groups.length
+      ? groups.map((g) => `<div class="daoji-group" data-kind="${g.kind}"><h4 class="daoji-group-title">${g.kind}</h4>${g.items.map(daoBoonHtml).join('')}</div>`).join('')
+      : '<p class="daoji-empty">尚未得道</p>';
+    const anomalyBody = anomalyHtml || '<p class="daoji-empty">尚无</p>';
+    const branchText = p.openBranches && p.openBranches.length ? ` · 支脉 ${p.openBranches.join(' / ')}` : '';
+    panel.innerHTML = `
+      <header class="daoji-head">
+        <small>${clsName}</small>
+        <b>道基</b>
+        <span>第${cnNum(game.level)}重 · 机缘 ${distinct} 条${branchText}</span>
+      </header>
+      ${section('daoji-core', '数值', coreBody, true)}
+      ${othersHtml}
+      <div class="daoji-scroll">
+        ${section('daoji-build', fold && distinct ? `机缘 · ${distinct} 条` : '机缘', buildBody)}
+        ${section('daoji-anomaly', '异象', anomalyBody)}
+      </div>`;
+    if (opts.syncHeight) syncDaojiHeight(panel, opts.grid);
+  }
+
+  window.addEventListener('resize', () => {
+    if (game.state === 'levelup') syncDaojiHeight(dom.daojiLevelup, dom.upgradeGrid);
+    if (game.state === 'interlude') syncDaojiHeight(dom.daojiInterlude, dom.interludeGrid);
+  });
+
   function renderRelicBar(force = false) {
     const p = game.player;
     const sig = p ? p.relics.join(',') : '';
@@ -2969,6 +3378,7 @@
       if (code === 'Digit2' || code === 'Numpad2') chooseByIndex(1);
       if (code === 'Digit3' || code === 'Numpad3') chooseByIndex(2);
       if (code === 'Digit4' || code === 'Numpad4') chooseByIndex(3);
+      if (code === 'KeyR') { e.preventDefault(); rerollChoices(); }
       return;
     }
     if (game.state === 'interlude') {
@@ -3052,7 +3462,9 @@
 
   function boonWeight(u, p) {
     let w = RARITY[u.rarity].weight;
-    if (u.classes && u.classes.length) w *= 3;
+    if (u.classes && u.classes.length) w *= BALANCE.boons.classWeight;
+    // 已持有且未圆满：加权出现，让本局主构筑能顺着往上叠。
+    if (isOwnedUnfinished(u, p)) w *= BALANCE.boons.ownedWeight;
     if (p.rarityBoost > 0) {
       if (u.rarity === 'rare') w *= 1 + p.rarityBoost;
       else if (u.rarity === 'epic') w *= 1 + p.rarityBoost * 2;
@@ -3072,19 +3484,36 @@
     return pool[pool.length - 1];
   }
 
-  function makeUpgradeChoices() {
+  function isOwnedUnfinished(u, p) {
+    const taken = (p.taken && p.taken[u.id]) || 0;
+    return taken > 0 && taken < u.max;
+  }
+
+  function makeUpgradeChoices(opts = {}) {
     const p = game.player;
     if (!p) return [];
     const available = UPGRADES.filter((u) => {
+      if (p.boonPool && !p.boonPool.has(u.id)) return false;
       if (u.classes && !u.classes.includes(p.cls)) return false;
       return (p.taken[u.id] || 0) < u.max;
     });
     const choices = [];
     const kindCount = {};
     let pool = available.slice();
-    const want = p.capExtraChoice ? 4 : 3;
+    const want = p.capExtraChoice ? BALANCE.boons.extraChoice : BALANCE.boons.baseChoices;
+    // 每 3 次悟道的保底：先放一张「已持有且未圆满」，其余照常加权。
+    if (opts.forceOwned) {
+      const owned = available.filter((u) => isOwnedUnfinished(u, p));
+      const candidates = owned.filter((u) => (kindCount[u.kind] || 0) < BALANCE.boons.kindMax);
+      if (candidates.length) {
+        const u = weightedPick(candidates, p);
+        choices.push(u);
+        kindCount[u.kind] = (kindCount[u.kind] || 0) + 1;
+        pool = pool.filter((x) => x !== u);
+      }
+    }
     while (choices.length < want && pool.length) {
-      const candidates = pool.filter((u) => (kindCount[u.kind] || 0) < 2);
+      const candidates = pool.filter((u) => (kindCount[u.kind] || 0) < BALANCE.boons.kindMax);
       if (!candidates.length) break;
       const u = weightedPick(candidates, p);
       choices.push(u);
@@ -3095,14 +3524,19 @@
     const hasClass = choices.some((u) => u.classes && u.classes.includes(p.cls));
     if (!hasClass) {
       const classPool = available.filter((u) => u.classes && u.classes.includes(p.cls) && !choices.includes(u));
-      const candidates = classPool.filter((u) => (kindCount[u.kind] || 0) < 2);
+      const candidates = classPool.filter((u) => (kindCount[u.kind] || 0) < BALANCE.boons.kindMax);
       if (candidates.length) {
         const u = weightedPick(candidates, p);
         if (choices.length < want) {
           choices.push(u);
         } else {
           for (let i = choices.length - 1; i >= 0; i--) {
-            if (!choices[i].classes) { choices[i] = u; break; }
+            if (!choices[i].classes) {
+              kindCount[choices[i].kind]--;
+              choices[i] = u;
+              kindCount[u.kind] = (kindCount[u.kind] || 0) + 1;
+              break;
+            }
           }
         }
       }
@@ -3114,6 +3548,7 @@
     const p = game.player;
     if (!p) return { total: 0, classSpecific: 0, universal: 0, classWeight: 0, universalWeight: 0, classShare: 0, universalShare: 0 };
     const available = UPGRADES.filter((u) => {
+      if (p.boonPool && !p.boonPool.has(u.id)) return false;
       if (u.classes && !u.classes.includes(p.cls)) return false;
       return (p.taken[u.id] || 0) < u.max;
     });
@@ -3122,7 +3557,7 @@
     let classSpecific = 0;
     let universal = 0;
     for (const u of available) {
-      const w = RARITY[u.rarity].weight * (u.classes && u.classes.length ? 3 : 1);
+      const w = boonWeight(u, p);
       if (u.classes && u.classes.length) { classWeight += w; classSpecific++; }
       else { universalWeight += w; universal++; }
     }
@@ -3138,18 +3573,43 @@
     };
   }
 
+  function updateRerollButton() {
+    if (!dom.rerollBtn) return;
+    const p = game.player;
+    const left = p && typeof p.rerolls === 'number' ? p.rerolls : 0;
+    dom.rerollBtn.textContent = `重掷 · 余 ${left}`;
+    dom.rerollBtn.disabled = left <= 0;
+  }
+
   function renderUpgradeChoices() {
     dom.upgradeGrid.classList.toggle('four', game.choices.length === 4);
     dom.upgradeGrid.innerHTML = game.choices.map((u, i) => upgradeCardHtml(u, i, { kind: 'upgrade' })).join('');
     dom.upgradeGrid.querySelectorAll('.upgrade-card').forEach((card) => {
       card.addEventListener('click', () => chooseByIndex(Number(card.dataset.index)));
     });
+    updateRerollButton();
+  }
+
+  function rerollChoices() {
+    const p = game.player;
+    if (!p || game.state !== 'levelup' || p.rerolls <= 0) return false;
+    const next = makeUpgradeChoices({ forceOwned: (p.boonPity || 0) >= BALANCE.boons.pityEvery });
+    if (!next.length) return false;
+    p.rerolls--;
+    game.choices = next;
+    if (game.choices.some((u) => isOwnedUnfinished(u, p))) p.boonPity = 0;
+    renderUpgradeChoices();
+    renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
+    AudioFX.tone(520, 0.08, 'sine', 0.02);
+    return true;
   }
 
   function showLevelUp(choices = null, opts = {}) {
     const p = game.player;
     if (!opts.preview) p.hp = Math.min(p.maxHp, p.hp + 8);
-    game.choices = choices || makeUpgradeChoices();
+    game.choices = choices || makeUpgradeChoices({ forceOwned: !!opts.forceOwned });
+    // 本次悟道已出现「已持有且未圆满」，下一次保底从零开始计。
+    if (!choices && p && game.choices.some((u) => isOwnedUnfinished(u, p))) p.boonPity = 0;
     if (!game.choices.length) {
       // 所有词条皆已圆满：无道可悟，回复气血后直接继续，避免停在空界面。
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2);
@@ -3161,6 +3621,7 @@
     dom.luLevel.textContent = cnNum(game.level);
     renderUpgradeChoices();
     dom.levelup.classList.remove('is-hidden');
+    renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
     if (!opts.silent) AudioFX.level();
   }
 
@@ -3198,12 +3659,21 @@
     if (game.xp >= game.xpNext) {
       game.xp -= game.xpNext;
       game.level++;
-      // 五章连渡的软上限：22 重之后修为需求加速增长，避免后期等级无限膨胀。
-      game.xpNext = Math.floor(18 + game.level * 12 + Math.pow(game.level, 1.3) * 2
-        + Math.pow(Math.max(0, game.level - 22), 2) * 40);
       const p = game.player;
+      // 等级本身给少量基础属性，让「升重」这个动作有可感知的兑现。
+      if (p) {
+        p.damageMult += BALANCE.growth.damagePerLevel;
+        if (game.level % BALANCE.growth.attackSpeedEvery === 0) {
+          p.attackInterval *= BALANCE.growth.attackIntervalMult;
+        }
+      }
+      // 五章连渡的软上限：22 重之后修为需求加速增长，避免后期等级无限膨胀。
+      const XP = BALANCE.xp;
+      game.xpNext = Math.floor(XP.base + game.level * XP.perLevel + Math.pow(game.level, XP.powBase) * XP.powMult
+        + Math.pow(Math.max(0, game.level - XP.softCap), 2) * XP.quad);
       if (p && p.capLevelHeal) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.1);
-      showLevelUp();
+      if (p) p.boonPity = (p.boonPity || 0) + 1;
+      showLevelUp(null, { forceOwned: !!p && (p.boonPity || 0) >= BALANCE.boons.pityEvery });
     }
   }
 
@@ -3659,7 +4129,7 @@
       color: '#050a08', alpha: e.elite ? 0.32 : 0.2, life: 8, maxLife: 8
     });
     if (game.decals.length > 70) game.decals.shift();
-    if (e.xp > 0) spawnOrbs(e.x, e.y, e.xp * (e.elite ? 2.4 : 1), e.elite ? 4 : undefined);
+    if (e.xp > 0) spawnOrbs(e.x, e.y, e.xp * (e.elite ? BALANCE.enemy.eliteXp : 1), e.elite ? 4 : undefined);
     AudioFX.kill();
 
     if (base.deathBomb) {
@@ -4256,6 +4726,12 @@
     return { x: ARENA.l + 12, y: ARENA.t + 12 };
   }
 
+  function bossHpFor(chapter) {
+    const diff = currentDifficulty();
+    const levelMult = diff.id === 'tier1' ? BALANCE.boss.levelHpMultTier1 : BALANCE.boss.levelHpMultHard;
+    return (chapter.bossHp + game.level * chapter.bossHpPerLevel * levelMult) * diff.hp;
+  }
+
   function spawnEnemy(type, x = null, y = null, opts = {}) {
     const base = ENEMY_TYPES[type];
     if (!base) return null;
@@ -4269,16 +4745,19 @@
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
     const diff = currentDifficulty();
     const t = game.chapterTime;
-    const hpScale = (1 + t / 105 + Math.pow(t / 130, 2) * 0.45) * chapter.hpScale * diff.hp;
-    const dmgScale = (1 + t / 220) * chapter.dmgScale * diff.dmg;
+    const E = BALANCE.enemy;
+    const hpScale = (1 + t / E.hpTimeDivisor + Math.pow(t / E.hpQuadDivisor, 2) * E.hpQuadCoeff) * chapter.hpScale * diff.hp;
+    const dmgScale = (1 + t / E.dmgTimeDivisor) * chapter.dmgScale * diff.dmg;
     const elite = opts.elite || false;
-    const hp = (opts.hp ?? base.hp) * hpScale * (elite ? 3.1 : 1);
+    const hp = (opts.hp ?? base.hp) * hpScale * (elite ? E.eliteHp : 1);
     const e = {
       type, name: base.name, boss: !!base.boss, x: px, y: py,
-      r: base.r * (elite ? 1.24 : 1),
+      r: base.r * (elite ? E.eliteRadius : 1),
       hp, maxHp: hp,
-      speed: base.speed * (elite ? 0.94 : 1),
-      damage: base.damage * dmgScale * (elite ? 1.25 : 1),
+      speed: base.speed * (elite ? E.eliteSpeed : 1),
+      damage: base.damage * dmgScale * (elite ? E.eliteDamage : 1),
+      // 仅接触伤害吃削峰系数；远程弹幕与死亡爆裂保持原有伤害曲线。
+      contactDamage: base.damage * dmgScale * (elite ? E.eliteDamage : 1) * (elite || base.boss ? 1 : E.contactDamageMult),
       xp: (base.xp || 0) * chapter.xpScale, elite,
       color: base.color, accent: base.accent,
       dead: false, hitFlash: 0, contactCd: 0,
@@ -4304,9 +4783,10 @@
       e.shieldReduction = 0;
     }
     if (base.boss) {
-      e.hp = opts.hp ?? (base.hp + game.level * 10);
+      e.hp = opts.hp ?? bossHpFor(chapter);
       e.maxHp = e.hp;
       e.damage = base.damage * diff.dmg;
+      e.contactDamage = e.damage;
       e.xp = 0;
       game.boss = e;
     }
@@ -4332,8 +4812,8 @@
       addEffect('ring', { x: e.x, y: e.y, r0: 1, r1: 12, color: '#d45c43', life: 0.3, width: 1 });
     }
     game.enemies = game.enemies.filter((e) => !e.dead || e.boss);
+    const hp = bossHpFor(chapter);
     const diff = currentDifficulty();
-    const hp = (chapter.bossHp + game.level * chapter.bossHpPerLevel) * diff.hp;
     const boss = spawnEnemy(chapter.bossType, W / 2, ARENA.t + 52, { hp });
     if (!boss) return;
     boss.damage = chapter.bossDamage * diff.dmg;
@@ -4370,17 +4850,19 @@
   }
 
   function spawnWave() {
-    if (game.enemies.filter((e) => !e.dead).length > 42) return;
+    const S = BALANCE.spawn;
+    const alive = game.enemies.filter((e) => !e.dead).length;
+    if (alive >= S.enemyCap) return;
     const t = game.chapterTime;
-    let count = 1 + (game.chapterIndex >= 1 ? 1 : 0);
-    if (t > 30) count++;
-    if (t > 70) count++;
-    if (game.chapterIndex >= 2 && t > 100) count++;
-    count = Math.min(4, count);
-    for (let i = 0; i < count; i++) spawnEnemy(chooseEnemyType(), null, null, {});
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
-    if (t >= game.nextElite && !game.bossSpawned && t < chapter.bossTime - 10) {
-      game.nextElite = t + 24;
+    const willElite = t >= game.nextElite && !game.bossSpawned && t < chapter.bossTime - S.eliteBeforeBoss;
+    let count = S.waveBase + (game.chapterIndex >= 1 ? S.waveChapterBonus : 0);
+    for (const threshold of S.waveThresholds) if (t > threshold) count++;
+    // 硬上限：整波（含可能同时出现的精英）不把存活数推过 34。
+    count = Math.min(S.waveMax, count, S.enemyCap - alive - (willElite ? 1 : 0));
+    for (let i = 0; i < count; i++) spawnEnemy(chooseEnemyType(), null, null, {});
+    if (willElite) {
+      game.nextElite = t + S.eliteEvery;
       spawnEnemy(chooseEnemyType(), null, null, { elite: true });
       showToast('精英妖物 · 现身');
     }
@@ -4388,23 +4870,30 @@
 
   function spawnEliteTide() {
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
-    const count = 8 + game.chapterIndex * 2;
+    const cap = BALANCE.spawn.enemyCap;
+    const alive = game.enemies.filter((e) => !e.dead).length;
+    const room = Math.max(0, cap - alive);
+    const nominal = BALANCE.spawn.eliteTideBase + game.chapterIndex * BALANCE.spawn.eliteTidePerChapter;
+    // 精英潮同样不越过存活上限：给潮中精英预留 1 个位置。
+    const count = Math.min(nominal, Math.max(0, room - 1));
     for (let i = 0; i < count; i++) {
-      const a = (i / count) * TAU + rand(-0.15, 0.15);
+      const a = (i / Math.max(1, count)) * TAU + rand(-0.15, 0.15);
       const x = clamp(game.player.x + Math.cos(a) * rand(150, 210), ARENA.l + 16, ARENA.r - 16);
       const y = clamp(game.player.y + Math.sin(a) * rand(110, 150), ARENA.t + 16, ARENA.b - 16);
       spawnEnemy(chooseEnemyType(), x, y, {});
     }
     const eliteType = chapter.pool[chapter.pool.length - 1].type;
-    const elite = spawnEnemy(
-      eliteType,
-      clamp(game.player.x + rand(-60, 60), ARENA.l + 20, ARENA.r - 20),
-      ARENA.t + 30,
-      { elite: true }
-    );
+    const elite = game.enemies.filter((e) => !e.dead).length < cap
+      ? spawnEnemy(
+        eliteType,
+        clamp(game.player.x + rand(-60, 60), ARENA.l + 20, ARENA.r - 20),
+        ARENA.t + 30,
+        { elite: true }
+      )
+      : null;
     if (elite) {
       elite.relicDrop = true;
-      elite.hp *= 1.15;
+      elite.hp *= BALANCE.spawn.eliteTideHpBonus;
       elite.maxHp = elite.hp;
     }
     showBanner('精英潮', '妖气汹涌');
@@ -4519,11 +5008,12 @@
 
   function updateSpawner(dt) {
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
-    if (game.bossSpawned || game.bossDefeatedThisChapter || game.pendingChapter > 0 || game.chapterTime > chapter.bossTime - 8) return;
+    const S = BALANCE.spawn;
+    if (game.bossSpawned || game.bossDefeatedThisChapter || game.pendingChapter > 0 || game.chapterTime > chapter.bossTime - S.stopBeforeBoss) return;
     game.spawnTimer -= dt;
     if (game.spawnTimer <= 0) {
       spawnWave();
-      game.spawnTimer = Math.max(0.7, 1.28 - game.chapterTime * 0.0057 - game.chapterIndex * 0.05) * rand(0.82, 1.18);
+      game.spawnTimer = Math.max(S.intervalFloor, S.intervalBase - game.chapterTime * S.intervalTimeSlope - game.chapterIndex * S.intervalChapterSlope) * rand(S.intervalJitter[0], S.intervalJitter[1]);
     }
   }
 
@@ -4536,13 +5026,14 @@
     if (game.bossSpawned || game.bossDefeatedThisChapter) return;
     const p = game.player;
     if (!p) return;
-    game.envTimer = (game.envTimer == null ? 8 : game.envTimer) - dt;
+    game.envTimer = (game.envTimer == null ? BALANCE.environment.firstAt : game.envTimer) - dt;
     if (game.envTimer > 0) return;
 
     const stage = game.stageIndex || 0;
     const diff = currentDifficulty();
-    const dmg = Math.round(9 * (1 + game.chapterIndex * 0.22 + stage * 0.06) * diff.dmg);
-    game.envTimer = Math.max(4.5, 10.5 - game.chapterIndex * 0.9 - stage * 0.45) * rand(0.85, 1.2);
+    const ENV = BALANCE.environment;
+    const dmg = Math.round(ENV.damageBase * (1 + game.chapterIndex * ENV.damagePerChapter + stage * ENV.damagePerStage) * diff.dmg);
+    game.envTimer = Math.max(ENV.intervalFloor, ENV.intervalBase - game.chapterIndex * ENV.intervalPerChapter - stage * ENV.intervalPerStage) * rand(ENV.intervalJitter[0], ENV.intervalJitter[1]);
     game.envCount = (game.envCount || 0) + 1;
     game.envType = chapter.env;
 
@@ -4957,7 +5448,8 @@
       }
       if (!e.boss && e.stunT <= 0 && d < e.r + p.r + 1 && e.contactCd <= 0) {
         const charging = (e.type === 'courier' || e.type === 'swordSpirit' || e.type === 'tombGuard') && e.dashT > 0;
-        hurtPlayer(charging ? e.damage * 1.5 : e.damage, e.x, e.y);
+        const touch = e.contactDamage ?? e.damage;
+        hurtPlayer(charging ? touch * 1.5 : touch, e.x, e.y);
         e.contactCd = 0.95;
         e.x -= nx * 7;
         e.y -= ny * 7;
@@ -7839,6 +8331,7 @@
   $('home-pause-btn').addEventListener('click', goHome);
   $('again-btn').addEventListener('click', restartRun);
   $('home-btn').addEventListener('click', goHome);
+  if (dom.rerollBtn) dom.rerollBtn.addEventListener('click', rerollChoices);
   if (dom.resetSave) dom.resetSave.addEventListener('click', resetSave);
 
   window.addEventListener('pointerdown', () => AudioFX.init(), { once: true });
@@ -7854,12 +8347,24 @@
     game,
     get meta() { return meta; },
     chapters: CHAPTERS,
+    difficulties: DIFFICULTIES,
+    balance: BALANCE,
+    arena: ARENA,
+    keys,
+    setFramePaused: (value) => { framePaused = !!value; },
+    tryDash,
     relics: RELICS,
     upgrades: UPGRADES,
+    daoStats,
+    daoOtherStats,
+    renderDaojiPanel,
     startRun,
     selectClass,
     chooseUpgrade: chooseByIndex,
     makeUpgradeChoices,
+    rerollChoices,
+    boonWeight,
+    selectRunBoons,
     grantUpgrade: (id) => {
       const u = UPGRADES.find((x) => x.id === id);
       if (!u || !game.player) return false;
@@ -7891,6 +8396,10 @@
       startChapter(clamp(index, 0, CHAPTERS.length - 1));
     },
     grantRelic: (id) => acquireRelic(id),
+    spawnEnemy,
+    spawnWave,
+    updateSpawner,
+    enemyTypes: ENEMY_TYPES,
     spawnEliteTide,
     enterInterlude,
     chooseInterlude,
@@ -7926,21 +8435,39 @@
         }
         if (game.state === 'interlude') {
           if (!autoPick) break;
-          if (game.interludeStep === 'root') chooseInterlude(opts.interlude ?? 0);
-          else if (game.interludeStep === 'relic') {
+          if (game.interludeStep === 'root') {
+            const pick = typeof opts.interlude === 'function' ? opts.interlude(game) : (opts.interlude ?? 0);
+            chooseInterlude(pick);
+          } else if (game.interludeStep === 'relic') {
             const rid = game.interludeRelics[0] && game.interludeRelics[0].id;
             if (rid) pickInterludeRelic(rid);
             else { game.interludeStep = 'root'; chooseInterlude(2); }
-          } else pickInterludeUpgrade(0);
+          } else {
+            const idx = typeof opts.pick === 'function' ? opts.pick(game.interludeUpgrades, game) : 0;
+            pickInterludeUpgrade(idx);
+          }
           continue;
+        }
+        if (typeof opts.dir === 'function') {
+          const d = opts.dir(game, elapsed) || { x: 0, y: 0 };
+          keys.clear();
+          if (d.x < -0.38) keys.add('ArrowLeft');
+          if (d.x > 0.38) keys.add('ArrowRight');
+          if (d.y < -0.38) keys.add('ArrowUp');
+          if (d.y > 0.38) keys.add('ArrowDown');
         }
         update(1 / 60);
         elapsed += 1 / 60;
         steps++;
-        if (game.state === 'levelup' && autoPick) applyUpgrade(game.choices[0]);
+        if (game.state === 'levelup' && autoPick) {
+          const idx = typeof opts.pick === 'function' ? opts.pick(game.choices, game) : 0;
+          applyUpgrade(game.choices[idx] || game.choices[0]);
+        }
         if (autoPick && game.state === 'playing' && game.player && game.player.skillCd <= 0 && game.enemies.length) castSkill();
+        if (typeof opts.onStep === 'function') opts.onStep(game, elapsed);
         if (game.state === 'over' || game.state === 'victory') break;
       }
+      if (opts.dir) keys.clear();
       render();
       return {
         state: game.state, chapter: game.chapterIndex, time: +game.time.toFixed(1),
@@ -7955,8 +8482,10 @@
   function frame(now) {
     const dt = clamp((now - lastFrame) / 1000, 0, 0.05);
     lastFrame = now;
-    update(dt);
-    render();
+    if (!framePaused) {
+      update(dt);
+      render();
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

@@ -219,7 +219,10 @@
           <h2>劫 余</h2>
           <p id="interlude-copy">本章已清</p>
         </div>
-        <div id="interlude-grid" class="interlude-grid"></div>
+        <div class="interlude-body" id="interlude-body">
+          <div id="interlude-grid" class="interlude-grid"></div>
+          <aside class="daoji is-hidden" id="daoji-interlude" aria-label="道基"></aside>
+        </div>
         <div id="interlude-hint" class="modal-hint"></div>
       </div>
     </section>
@@ -232,8 +235,14 @@
           <h2>悟 道</h2>
           <p>第 <b id="lu-level">二</b> 重 · 择一门机缘</p>
         </div>
-        <div class="upgrade-grid" id="upgrade-grid"></div>
-        <div class="modal-hint">点击卡牌 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</div>
+        <div class="levelup-body">
+          <div class="upgrade-grid" id="upgrade-grid"></div>
+          <aside class="daoji" id="daoji-levelup" aria-label="道基"></aside>
+        </div>
+        <div class="levelup-actions">
+          <button type="button" class="reroll-btn" id="reroll-btn">重掷 · 余 3</button>
+        </div>
+        <div class="modal-hint">点击卡牌 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · <kbd>R</kbd> 重掷</div>
       </div>
     </section>
 
@@ -245,12 +254,17 @@
           <h2>静 心</h2>
           <p>山风入袖，且缓一口气。</p>
         </div>
-        <div class="pause-actions">
-          <button id="resume-btn" class="ink-button small" type="button"><span>继续前行</span><i>→</i></button>
-          <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
-          <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
+        <div class="pause-body" id="pause-body">
+          <div class="pause-col">
+            <div class="pause-actions">
+              <button id="resume-btn" class="ink-button small" type="button"><span>继续前行</span><i>→</i></button>
+              <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
+              <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
+            </div>
+            <div class="pause-tip"><kbd>ESC</kbd> 继续</div>
+          </div>
+          <aside class="daoji" id="daoji-pause" aria-label="道基"></aside>
         </div>
-        <div class="pause-tip"><kbd>ESC</kbd> 继续</div>
       </div>
     </section>
 

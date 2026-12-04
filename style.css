@@ -638,6 +638,32 @@ kbd {
 }
 .modal-hint kbd { color: rgba(232, 221, 195, .6); }
 
+.levelup-actions {
+  display: flex;
+  justify-content: center;
+  margin-top: 1.15em;
+}
+.reroll-btn {
+  padding: .5em 1.35em;
+  border: 1px solid rgba(216, 176, 106, .5);
+  background: rgba(28, 38, 32, .85);
+  color: rgba(240, 230, 205, .9);
+  font-family: var(--font-kai);
+  font-size: .72em;
+  letter-spacing: .16em;
+  cursor: pointer;
+  transition: .18s ease;
+}
+.reroll-btn:hover:not(:disabled) {
+  border-color: rgba(216, 176, 106, .72);
+  color: #f4e8ce;
+  background: rgba(74, 44, 28, .72);
+}
+.reroll-btn:disabled {
+  opacity: .32;
+  cursor: default;
+}
+
 .ink-button {
   position: relative;
   display: inline-flex;
@@ -1093,17 +1119,313 @@ kbd {
   backdrop-filter: blur(3px);
 }
 .levelup-modal {
-  width: min(82%, 1000px);
+  width: min(92%, 1280px);
   padding: 2.6% 2.8% 2.1%;
   animation: modal-in .34s ease both;
+}
+/* 桌面端：弹窗高度受限时让卡池区域收缩，重掷按钮与提示始终留在框内。 */
+@media (min-width: 761px) {
+  .levelup-modal {
+    display: flex;
+    flex-direction: column;
+  }
+  .levelup-modal .modal-head,
+  .levelup-modal .levelup-actions,
+  .levelup-modal .modal-hint { flex: none; }
+  .levelup-modal .levelup-body {
+    flex: 1 1 clamp(360px, 52vh, 640px);
+    height: auto;
+    min-height: 0;
+    grid-template-rows: minmax(0, 1fr);
+  }
+  .levelup-modal .levelup-body > * { min-height: 0; }
 }
 @keyframes modal-in {
   from { opacity: 0; transform: translateY(12px) scale(.985); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .levelup-modal .modal-head h2 { color: var(--gold-soft); }
+.levelup-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  gap: 1.5em;
+  align-items: stretch;
+  height: clamp(360px, 52vh, 640px);
+  margin-top: 1.8em;
+}
+.levelup-body .upgrade-grid {
+  margin-top: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.interlude-body { margin-top: 1.8em; }
+.interlude-body .interlude-grid { margin-top: 0; }
+.interlude-body.has-daoji {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  gap: 1.5em;
+  align-items: stretch;
+  height: clamp(360px, 52vh, 640px);
+}
+.interlude-body.has-daoji .interlude-grid {
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 221, 195, .22) transparent;
+}
+.interlude-body.has-daoji .interlude-grid.four,
+.levelup-body .upgrade-grid.four {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-content: start;
+}
+.daoji-scroll::-webkit-scrollbar,
+.daoji-other-grid::-webkit-scrollbar,
+.levelup-body .upgrade-grid::-webkit-scrollbar,
+.interlude-body.has-daoji .interlude-grid::-webkit-scrollbar { width: 4px; }
+.daoji-scroll::-webkit-scrollbar-thumb,
+.daoji-other-grid::-webkit-scrollbar-thumb,
+.levelup-body .upgrade-grid::-webkit-scrollbar-thumb,
+.interlude-body.has-daoji .interlude-grid::-webkit-scrollbar-thumb {
+  background: rgba(232, 221, 195, .18);
+  border-radius: 2px;
+}
 .upgrade-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.2%; margin-top: 1.8em; }
 .upgrade-grid.four, .interlude-grid.four { grid-template-columns: repeat(4, 1fr); }
+
+/* ============================================================
+   道基 · Daoji panel
+   ============================================================ */
+.daoji {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid rgba(216, 176, 106, .18);
+  background: linear-gradient(160deg, rgba(14, 24, 20, .9), rgba(7, 12, 11, .95));
+  padding: .95em 1em;
+  text-align: left;
+}
+.daoji-head {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: .5em;
+  padding-bottom: .6em;
+  border-bottom: 1px solid rgba(216, 176, 106, .16);
+}
+.daoji-head small {
+  color: rgba(232, 221, 195, .34);
+  font-size: .6em;
+  letter-spacing: .12em;
+}
+.daoji-head b {
+  color: var(--gold-soft);
+  font-family: var(--font-kai);
+  font-size: 1.12em;
+  font-weight: 500;
+  letter-spacing: .3em;
+}
+.daoji-head span {
+  margin-left: auto;
+  color: rgba(232, 221, 195, .4);
+  font-size: .6em;
+  letter-spacing: .06em;
+}
+.daoji-core { flex: none; min-height: 0; }
+.daoji-title {
+  margin: .8em 0 .55em;
+  color: rgba(216, 176, 106, .7);
+  font-family: var(--font-kai);
+  font-size: .7em;
+  font-weight: 500;
+  letter-spacing: .24em;
+}
+.daoji-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4em .65em;
+}
+.daoji-stat {
+  display: flex;
+  align-items: baseline;
+  gap: .3em;
+  min-width: 0;
+  padding: .22em .34em;
+  border-left: 1px solid rgba(143, 226, 201, .16);
+  background: rgba(232, 221, 195, .025);
+}
+.daoji-stat[data-stat-id="skill"] { grid-column: 1 / -1; }
+.daoji-stat-label {
+  flex: none;
+  color: rgba(232, 221, 195, .44);
+  font-size: .58em;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.daoji-stat-value {
+  flex: none;
+  color: rgba(238, 227, 203, .9);
+  font-family: var(--font-song);
+  font-size: .74em;
+  font-weight: 500;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.daoji-stat-base {
+  margin-left: auto;
+  color: rgba(232, 221, 195, .22);
+  font-size: .5em;
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.daoji-others {
+  margin-top: .6em;
+  padding-top: .45em;
+  border-top: 1px dashed rgba(232, 221, 195, .1);
+}
+.daoji-others summary {
+  color: rgba(232, 221, 195, .32);
+  font-size: .6em;
+  letter-spacing: .16em;
+  cursor: pointer;
+  list-style: none;
+}
+.daoji-others summary::-webkit-details-marker { display: none; }
+.daoji-others summary::before { content: "▸ "; color: rgba(216, 176, 106, .5); }
+.daoji-others[open] summary::before { content: "▾ "; }
+.daoji-other-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .28em .6em;
+  margin-top: .45em;
+  max-height: 8em;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.daoji-other {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: .4em;
+  color: rgba(232, 221, 195, .4);
+  font-size: .58em;
+}
+.daoji-other b {
+  color: rgba(143, 226, 201, .78);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.daoji-section { margin-top: .2em; }
+.daoji-group { margin-bottom: .35em; }
+.daoji-group-title {
+  margin: .5em 0 .18em;
+  color: rgba(232, 221, 195, .3);
+  font-family: var(--font-kai);
+  font-size: .56em;
+  font-weight: 500;
+  letter-spacing: .2em;
+}
+.daoji-boon {
+  display: flex;
+  align-items: center;
+  gap: .4em;
+  padding: .2em .28em;
+  border-bottom: 1px dashed rgba(232, 221, 195, .065);
+}
+.daoji-boon-glyph {
+  display: grid;
+  place-items: center;
+  width: 1.45em;
+  height: 1.45em;
+  flex: none;
+  border: 1px solid rgba(143, 226, 201, .18);
+  color: rgba(143, 226, 201, .7);
+  font-family: var(--font-kai);
+  font-size: .58em;
+}
+.daoji-boon-name {
+  min-width: 0;
+  overflow: hidden;
+  color: rgba(238, 227, 203, .72);
+  font-size: .63em;
+  letter-spacing: .03em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daoji-tag {
+  flex: none;
+  padding: .05em .3em;
+  border: 1px solid rgba(155, 200, 221, .18);
+  color: rgba(155, 200, 221, .52);
+  font-size: .48em;
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.daoji-pips { display: flex; gap: .2em; margin-left: auto; flex: none; }
+.daoji-pips i {
+  width: .3em;
+  height: .3em;
+  border: 1px solid rgba(232, 221, 195, .22);
+  border-radius: 50%;
+}
+.daoji-pips i.filled { background: rgba(143, 226, 201, .78); border-color: rgba(143, 226, 201, .78); }
+.daoji-boon.is-capstone {
+  border: 1px solid rgba(216, 176, 106, .38);
+  background: linear-gradient(90deg, rgba(216, 176, 106, .08), transparent 72%);
+}
+.daoji-boon.is-capstone .daoji-boon-name { color: var(--gold-soft); }
+.daoji-boon.is-capstone .daoji-pips i.filled { background: rgba(241, 213, 155, .85); border-color: rgba(241, 213, 155, .85); }
+.daoji-anomaly-group { margin-bottom: .4em; }
+.daoji-anomaly-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .15em .45em;
+  padding: .16em 0;
+  color: rgba(232, 221, 195, .46);
+  font-size: .56em;
+  line-height: 1.55;
+}
+.daoji-anomaly-row b { color: rgba(241, 213, 155, .8); font-weight: 500; white-space: nowrap; }
+.daoji-anomaly-row span { color: rgba(232, 221, 195, .4); }
+.daoji-empty {
+  margin: .45em 0;
+  color: rgba(232, 221, 195, .24);
+  font-size: .6em;
+  letter-spacing: .1em;
+  text-align: center;
+}
+.daoji-fold > summary {
+  display: block;
+  position: relative;
+  padding-right: 1.4em;
+  cursor: pointer;
+  list-style: none;
+}
+.daoji-fold > summary::-webkit-details-marker { display: none; }
+.daoji-fold > summary::after {
+  content: '+';
+  position: absolute;
+  right: .1em;
+  top: 0;
+  color: rgba(216, 176, 106, .55);
+  font-size: .85em;
+  letter-spacing: 0;
+}
+.daoji-fold[open] > summary::after { content: '−'; }
+.daoji-fold > summary:hover { color: rgba(216, 176, 106, .92); }
+.daoji-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 221, 195, .22) transparent;
+}
+.levelup-body .upgrade-grid,
+.daoji-other-grid {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 221, 195, .22) transparent;
+}
+.daoji-scroll:empty { display: none; }
 .upgrade-card {
   position: relative;
   display: flex;
@@ -1256,13 +1578,27 @@ kbd {
   backdrop-filter: blur(4px);
 }
 .pause-modal {
-  width: min(38%, 460px);
-  padding: 2.6% 2.4%;
+  width: min(72%, 920px);
+  padding: 2.4% 2.4%;
   text-align: center;
   animation: modal-in .28s ease both;
 }
 .modal-head.compact h2 { font-size: 2em; }
-.pause-actions { display: flex; flex-direction: column; align-items: center; gap: .7em; margin-top: 1.6em; }
+.pause-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 23rem;
+  gap: 1.5em;
+  align-items: stretch;
+  margin-top: 1.6em;
+  height: clamp(340px, 52vh, 600px);
+}
+.pause-col {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+}
+.pause-actions { display: flex; flex-direction: column; align-items: center; gap: .7em; }
 .pause-actions .ink-button { width: 100%; }
 .pause-actions .ghost-button { width: 100%; }
 .pause-tip { margin-top: 1.3em; color: rgba(232, 221, 195, .24); font-size: .65em; letter-spacing: .1em; }
@@ -1479,6 +1815,7 @@ kbd {
   padding: 2.6% 2.8% 2.1%;
   animation: modal-in .34s ease both;
 }
+.interlude-modal { width: min(92%, 1280px); }
 .starter-modal,
 .interlude-modal,
 .levelup-modal,
@@ -1558,6 +1895,13 @@ kbd {
   .relic-bar { transform: scale(.9); transform-origin: left top; }
 }
 
+@media (max-width: 980px) {
+  .levelup-body,
+  .interlude-body.has-daoji { grid-template-columns: minmax(0, 1fr) 18rem; }
+  .pause-body { grid-template-columns: 1fr; height: auto; }
+  .pause-body .daoji { max-height: 52vh; }
+}
+
 @media (max-width: 760px) {
   .hero-title { font-size: clamp(34px, 8vw, 46px); }
   .hero-copy { letter-spacing: .12em; }
@@ -1578,7 +1922,19 @@ kbd {
   .meta-lines { order: 3; width: 100%; }
   .unlock-btn { display: none; }
   .starter-modal,
-  .interlude-modal { width: 94%; padding: 1em 1.1em; }
+  .interlude-modal,
+  .pause-modal { width: 94%; padding: 1em 1.1em; }
+  .levelup-body,
+  .interlude-body.has-daoji,
+  .pause-body {
+    grid-template-columns: 1fr;
+    height: auto;
+  }
+  .levelup-body .upgrade-grid,
+  .interlude-body.has-daoji .interlude-grid { overflow: visible; }
+  .interlude-body.has-daoji .interlude-grid.four,
+  .levelup-body .upgrade-grid.four { grid-template-columns: 1fr; }
+  .daoji { max-height: 62vh; }
   .starter-grid,
   .interlude-grid,
   .upgrade-grid,
