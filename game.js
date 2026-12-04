@@ -1613,6 +1613,11 @@
     decals: [],
     fields: [],
     hazards: [],
+    rubble: [],
+    swordRings: [],
+    fireCorridor: null,
+    furnaceZone: null,
+    arenaZone: null,
     tasks: [],
     weather: [],
     boss: null,
@@ -2458,6 +2463,11 @@
     game.texts = [];
     game.decals = [];
     game.fields = [];
+    game.rubble = [];
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
     game.hazards = [];
     game.tasks = [];
     game.boss = null;
@@ -2588,6 +2598,11 @@
     game.enemyBullets = [];
     game.hazards = [];
     game.fields = [];
+    game.rubble = [];
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
     game.interlude = null;
     game.interludeStep = 'root';
     game.envTimer = idx === 0 ? BALANCE.environment.firstAt : BALANCE.environment.firstOtherAt;
@@ -2631,6 +2646,11 @@
     game.enemyBullets = [];
     game.orbs = [];
     game.fields = [];
+    game.rubble = [];
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
     game.hazards = [];
     game.particles = [];
     game.effects = [];
@@ -2807,6 +2827,11 @@
     game.enemyBullets = [];
     game.hazards = [];
     game.fields = [];
+    game.rubble = [];
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
     game.interlude = {
       kills: game.kills - game.chapterKillsStart,
       time: Math.round(game.chapterTime)
@@ -3866,8 +3891,20 @@
     screenShake(1);
   }
 
+  // 镜像：受击即碎，反噬玩家，不减少首领气血、不提供修为。
+  function shatterMirror(e) {
+    if (!e || e.dead) return;
+    e.dead = true;
+    addEffect('ring', { x: e.x, y: e.y, r0: 4, r1: 26, color: '#f1d59b', life: 0.35, width: 2 });
+    spawnParticles(e.x, e.y, '#f1d59b', 16, 70, 2, 0.6, { glow: true });
+    addText(e.x, e.y - 14, '反噬', '#f1d59b', 8, 0.5, -18);
+    const p = game.player;
+    if (p && p.hp > 0 && p.invuln <= 0) hurtPlayer(e.backlash || 5, e.x, e.y);
+  }
+
   function damageEnemy(e, amount, opts = {}) {
     if (!e || e.dead) return 0;
+    if (e.mirror) { shatterMirror(e); return 0; }
     if (e.boss && e.invulnT > 0) return 0;
     const p = game.player;
     let dmg = amount;
@@ -4080,6 +4117,7 @@
 
   function tickEnemy(e, amount) {
     if (!e || e.dead) return;
+    if (e.mirror) { shatterMirror(e); return; }
     if (e.boss && e.invulnT > 0) return;
     e.hp -= amount;
     e.hitFlash = Math.max(e.hitFlash, 0.03);
@@ -4129,7 +4167,7 @@
       }
     }
     if (p && p.capExplodeField) {
-      game.fields.push({ type: 'fire', x, y, r: radius * 0.8, life: 3, maxLife: 3, damage: 6, tick: 0.5, color: '#e38b58' });
+      game.fields.push({ type: 'fire', x, y, r: radius * 0.8, life: 3, maxLife: 3, damage: 6, tick: 0.5, color: '#e38b58', friendly: true });
     }
     if (p && p.capFormationField) {
       game.fields.push({ type: 'frost', x, y, r: radius * 0.7, life: 3, maxLife: 3, tick: 0.4, damage: p.atk * p.damageMult * 0.25, color: '#bfe6f2' });
@@ -4164,6 +4202,7 @@
 
   function killEnemy(e) {
     if (e.dead) return;
+    if (e.mirror) { shatterMirror(e); return; }
     e.dead = true;
     const p = game.player;
     game.kills++;
@@ -4252,7 +4291,7 @@
         explodeAt(e.x, e.y, 34, p.atk * p.damageMult * 0.5, '#bfe6f2', { slow: 1, knock: 5 });
       }
       if (p.capBurnField && e.burnT > 0) {
-        game.fields.push({ type: 'fire', x: e.x, y: e.y, r: 30, life: 3, maxLife: 3, damage: 6, tick: 0.5, color: '#e38b58' });
+        game.fields.push({ type: 'fire', x: e.x, y: e.y, r: 30, life: 3, maxLife: 3, damage: 6, tick: 0.5, color: '#e38b58', friendly: true });
       }
       if (p.capEliteRelic && e.elite && !e.relicDrop) dropRelic();
     }
@@ -4300,6 +4339,11 @@
     game.enemyBullets = [];
     game.hazards = [];
     game.fields = [];
+    game.rubble = [];
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
     for (const other of game.enemies) {
       if (!other.dead && other !== e) {
         other.dead = true;
@@ -4355,7 +4399,7 @@
     e.dmgReduction = 0.25;
     e.shield = e.maxHp * 0.3;
     e.shieldMax = e.shield;
-    game.enemyBullets = [];
+    clearBossStage();
     game.flash = 0.4;
     game.flashColor = '#f1d59b';
     screenShake(6);
@@ -4370,7 +4414,7 @@
     e.bossPhase = phase;
     e.invulnT = 1.2;
     e.enraged = phase >= 2;
-    game.enemyBullets = [];
+    clearBossStage();
     game.flash = 0.5;
     game.flashColor = phase === 2 ? '#e38b58' : '#b79be9';
     screenShake(7);
@@ -4385,7 +4429,7 @@
     e.enraged = true;
     e.invulnT = 1.2;
     e.dmgReduction = 0.18;
-    game.enemyBullets = [];
+    clearBossStage();
     game.flash = 0.45;
     game.flashColor = '#bfe6f2';
     screenShake(7);
@@ -4400,7 +4444,7 @@
     e.bossPhase = phase;
     e.enraged = phase >= 2;
     e.invulnT = 1.2;
-    game.enemyBullets = [];
+    clearBossStage();
     game.flash = 0.5;
     game.flashColor = phase === 2 ? '#ff9a5c' : '#f1d59b';
     screenShake(7);
@@ -4670,7 +4714,6 @@
 
   function enrageBoss(boss) {
     boss.enraged = true;
-    boss.volleyTimer = Math.min(boss.volleyTimer, 1.2);
     screenShake(6);
     game.flash = 0.45;
     game.flashColor = '#c95d48';
@@ -4678,6 +4721,8 @@
     showToast('墨山君 · 妖力暴涨');
     spawnParticles(boss.x, boss.y, '#d45c43', 36, 110, 3, 0.9, { drag: 1.5 });
     AudioFX.boss();
+    const signature = bossSignature(BOSS_DEFS[boss.type]);
+    if (signature && signature.onEnrage) signature.onEnrage(boss);
   }
 
   function hurtPlayer(amount, sourceX = null, sourceY = null) {
@@ -4838,9 +4883,7 @@
       slowT: 0, slowFactor: 1, freezeT: 0, stunT: 0, buffT: 0,
       burnT: 0, burnDps: 0, burnTick: 0,
       orbitCd: 0, phase: rand(0, TAU),
-      volleyTimer: 2.3, summonTimer: 5.6, stompTimer: 4.2,
-      gridTimer: 3.2, fieldTimer: 3.6, shockTimer: 4.0, spiralTimer: 5.0,
-      spiralBurst: 0, spiralTick: 0, spiralAngle: 0, volleyRot: rand(0, TAU),
+      volleyRot: rand(0, TAU),
       windT: 0, dashT: 0, restT: rand(0.8, 2.0), chargeAngle: 0,
       supportTimer: rand(0.5, 1.2),
       bossPhase: 1, invulnT: 0, dmgReduction: 0,
@@ -4861,6 +4904,8 @@
       e.damage = base.damage * diff.dmg;
       e.contactDamage = e.damage;
       e.xp = 0;
+      // 首领会继承妖物模板的随机收招计时；首领只在冲锋后进入收招僵直。
+      e.restT = 0;
       game.boss = e;
     }
     game.enemies.push(e);
@@ -4877,6 +4922,11 @@
     BACKGROUND = getStageBackground(game.chapterIndex, game.stageIndex);
     buildWeather(chapter.theme, game.stageIndex);
     game.fields = [];
+    game.rubble = [];
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
     // 妖王吞尽场上散妖，为决战留出空场。
     for (const e of game.enemies) {
       if (e.dead || e.boss) continue;
@@ -4890,12 +4940,7 @@
     const boss = spawnEnemy(chapter.bossType, W / 2, ARENA.t + 52, { hp });
     if (!boss) return;
     boss.damage = chapter.bossDamage * diff.dmg;
-    boss.summonTimer = 4.5;
-    boss.stompTimer = 3.5;
-    boss.gridTimer = 3.4;
-    boss.fieldTimer = 4.5;
-    boss.shockTimer = 6.0;
-    boss.spiralTimer = 5.0;
+    if (BOSS_DEFS[boss.type]) initBossActionTimers(boss, BOSS_DEFS[boss.type]);
     dom.bossName.textContent = chapter.bossName;
     showBanner('妖王降世', chapter.bossName);
     const last = game.chapterIndex >= CHAPTERS.length - 1;
@@ -5010,6 +5055,10 @@
     updateOrbs(dt);
     updateFields(dt);
     updateHazards(dt);
+    updateRubble(dt);
+    updateSwordRings(dt);
+    updateFireZones(dt);
+    updateArenaZone(dt);
     updateParticles(dt);
     updateEffects(dt);
     updateTexts(dt);
@@ -5311,7 +5360,7 @@
         const e = randomEnemyIn(p.x, p.y, 280);
         const x = e ? e.x : clamp(p.x + rand(-100, 100), ARENA.l + 20, ARENA.r - 20);
         const y = e ? e.y : clamp(p.y + rand(-70, 70), ARENA.t + 20, ARENA.b - 20);
-        game.hazards.push({ x, y, r: 40, delay: 0.8, maxDelay: 0.8, damage: p.atk * p.damageMult * 1.5, life: 1.2, color: '#e38b58' });
+        game.hazards.push({ x, y, r: 40, delay: 0.8, maxDelay: 0.8, damage: p.atk * p.damageMult * 1.5, life: 1.2, color: '#e38b58', friendly: true });
         addEffect('target', { x, y, r: 40, color: '#e38b58', life: 0.8 });
       });
     }
@@ -5346,7 +5395,7 @@
           const e = randomEnemyIn(p.x, p.y, 300);
           const x = e ? e.x : rand(ARENA.l + 30, ARENA.r - 30);
           const y = e ? e.y : rand(ARENA.t + 20, ARENA.b - 20);
-          game.hazards.push({ x, y, r: 34, delay: 0.9, maxDelay: 0.9, damage: p.atk * p.damageMult * 1.1, life: 1.2, color: '#d9c7ff' });
+          game.hazards.push({ x, y, r: 34, delay: 0.9, maxDelay: 0.9, damage: p.atk * p.damageMult * 1.1, life: 1.2, color: '#d9c7ff', friendly: true });
           addEffect('target', { x, y, r: 34, color: '#d9c7ff', life: 0.9 });
         }
       });
@@ -5356,7 +5405,7 @@
         for (let i = 0; i < 4; i++) {
           const x = rand(ARENA.l + 30, ARENA.r - 30);
           const y = rand(ARENA.t + 20, ARENA.b - 20);
-          game.fields.push({ type: 'fire', x, y, r: 28, life: 3, maxLife: 3, damage: 7, tick: 0.5, color: '#e38b58' });
+          game.fields.push({ type: 'fire', x, y, r: 28, life: 3, maxLife: 3, damage: 7, tick: 0.5, color: '#e38b58', friendly: true });
         }
       });
     }
@@ -5366,6 +5415,65 @@
       });
     }
     if (p.capPeriodicGuard) p.periodicGuardTimer = Math.max(0, p.periodicGuardTimer - dt);
+  }
+
+  // 无相镜像：围绕本体游走，共享低伤害弹幕；不是首领、不进入章节妖物池。
+  function spawnMirror(boss, index) {
+    const angle = (index / 2) * TAU + rand(0, 1.2);
+    const x = clamp(boss.x + Math.cos(angle) * 72, ARENA.l + 24, ARENA.r - 24);
+    const y = clamp(boss.y + Math.sin(angle) * 52, ARENA.t + 26, ARENA.b - 22);
+    const mirror = {
+      type: 'boss2', name: '无相镜像', boss: false, mirror: true, artType: 'boss2',
+      x, y, r: boss.r, hp: 1, maxHp: 1,
+      speed: boss.speed * 0.8, damage: boss.damage * 0.35,
+      contactDamage: boss.damage * 0.35, backlash: 5, xp: 0,
+      color: boss.color, accent: boss.accent,
+      dead: false, hitFlash: 0, contactCd: 0, slowT: 0, freezeT: 0, stunT: 0, buffT: 0,
+      burnT: 0, burnDps: 0, burnTick: 0, orbitCd: 0, phase: rand(0, TAU),
+      orbitAngle: angle, orbitRadius: 64 + index * 6, orbitDir: index % 2 ? -1 : 1,
+      volleyTimer: rand(1.4, 2.6), volleyRot: rand(0, TAU),
+      windT: 0, dashT: 0, restT: 0, supportTimer: 1
+    };
+    game.enemies.push(mirror);
+    addEffect('ring', { x, y, r0: 4, r1: 28, color: '#f1d59b', life: 0.4, width: 1.6 });
+    spawnParticles(x, y, '#f1d59b', 14, 60, 2, 0.5, { glow: true });
+    return mirror;
+  }
+
+  function updateMirror(e, dt, d, nx, ny) {
+    const p = game.player;
+    const boss = game.boss && !game.boss.dead ? game.boss : null;
+    const cx = boss ? boss.x : p.x;
+    const cy = boss ? boss.y : p.y;
+    e.orbitAngle += dt * 0.7 * (e.orbitDir || 1);
+    const tx = cx + Math.cos(e.orbitAngle) * (e.orbitRadius || 64);
+    const ty = cy + Math.sin(e.orbitAngle) * (e.orbitRadius || 48);
+    const k = Math.min(1, dt * 4);
+    e.x += (tx - e.x) * k;
+    e.y += (ty - e.y) * k;
+    e.x = clamp(e.x, ARENA.l + 20, ARENA.r - 20);
+    e.y = clamp(e.y, ARENA.t + 20, ARENA.b - 16);
+
+    if (p && d < e.r + p.r + 2 && e.contactCd <= 0) {
+      hurtPlayer(e.contactDamage || e.damage, e.x, e.y);
+      e.contactCd = 1.0;
+    }
+
+    e.volleyTimer -= dt;
+    if (e.volleyTimer <= 0) {
+      e.volleyTimer = 3.4;
+      e.volleyRot = (e.volleyRot || 0) + 0.35;
+      const count = 8;
+      for (let i = 0; i < count; i++) {
+        const a = e.volleyRot + (i / count) * TAU;
+        game.enemyBullets.push({
+          type: 'monk', x: e.x + Math.cos(a) * 18, y: e.y + Math.sin(a) * 16,
+          vx: Math.cos(a) * 54, vy: Math.sin(a) * 54,
+          r: 4, damage: e.damage * 0.5, life: 5, trail: [], angle: a
+        });
+      }
+      addEffect('ring', { x: e.x, y: e.y, r0: 8, r1: 28, color: '#f1d59b', life: 0.3, width: 1.5 });
+    }
   }
 
   function updateEnemies(dt) {
@@ -5407,6 +5515,10 @@
         e.slowFactor = Math.min(e.slowFactor || 1, 1 - p.slowAura);
       }
 
+      if (e.mirror) {
+        updateMirror(e, dt, d, nx, ny);
+        continue;
+      }
       if (e.boss) {
         updateBossByType(e, dt, d, nx, ny);
       } else if (e.stunT > 0) {
@@ -5557,450 +5669,1248 @@
     }
   }
 
-  function updateBossByType(e, dt, d, nx, ny) {
-    if (e.type === 'boss2') updateBossMonk(e, dt, d, nx, ny);
-    else if (e.type === 'boss3') updateBossHeaven(e, dt, d, nx, ny);
-    else if (e.type === 'boss4') updateBossSword(e, dt, d, nx, ny);
-    else if (e.type === 'boss5') updateBossDanxia(e, dt, d, nx, ny);
-    else updateBossShan(e, dt, d, nx, ny);
+  /* ============================================================
+     BOSS MOVESETS (data-driven)
+     ============================================================ */
+
+  // 每个首领一份数据：阶段（phases）声明该阶段可用招式，招式（actions）声明
+  // 招式族、原语、预警、冷却、权重与参数；招牌机制（signature）是该首领唯一的
+  // 代码钩子，其余行为全部由数据驱动。详见 docs/adr/0004。
+  // 统一预警语法：红 = 伤害，金 = 蓄力，紫 = 场域。场内预警是唯一信息源。
+  const TELEGRAPH = { damage: '#d45c43', charge: '#f1d59b', zone: '#b79be9' };
+
+  // 转阶段清理：旧阶段的弹幕与地面危险不得与新阶段叠加。
+  function clearBossStage() {
+    game.enemyBullets = [];
+    // 只清敌方的地面危险；玩家自己留下的天火 / 星落与持续场保留。
+    game.hazards = game.hazards.filter((h) => h.friendly);
+    game.fields = game.fields.filter((f) => f.friendly || f.type === 'frost' || f.type === 'storm' || f.type === 'miasma');
+    game.swordRings = [];
+    game.fireCorridor = null;
+    game.furnaceZone = null;
+    game.arenaZone = null;
+    const boss = game.boss;
+    if (boss) {
+      boss.bossCombo = null;
+      boss.tribulation = null;
+      boss.thunderstorm = null;
+      boss.restT = 0;
+      boss.windT = 0;
+      boss.dashT = 0;
+      // 阶段切换清空冷却：不沿用上一阶段的剩余冷却，按数据表的 initial 重新排程。
+      if (BOSS_DEFS[boss.type]) initBossActionTimers(boss, BOSS_DEFS[boss.type]);
+    }
   }
 
-  function updateBossShan(e, dt, d, nx, ny) {
-    const p = game.player;
-    e.angle += dt * 0.5;
-    e.volleyTimer -= dt;
-    e.summonTimer -= dt;
-    e.stompTimer -= dt;
-    const speedFactor = e.freezeT > 0 ? 0 : (e.slowT > 0 ? 0.65 : 1);
-    if (d > 76) { e.x += nx * e.speed * speedFactor * dt; e.y += ny * e.speed * speedFactor * dt; }
-    else if (d < 48) { e.x -= nx * e.speed * 0.5 * speedFactor * dt; e.y -= ny * e.speed * 0.5 * speedFactor * dt; }
-    else { e.x += -ny * e.strafe * e.speed * 0.35 * dt; e.y += nx * e.strafe * e.speed * 0.35 * dt; }
-    e.x = clamp(e.x, ARENA.l + 30, ARENA.r - 30);
-    e.y = clamp(e.y, ARENA.t + 30, ARENA.b - 20);
+  const BOSS_DEFS = deepFreeze({
+    boss: {
+      name: '墨山君',
+      // 走位参数与迁移前的 updateBossShan 完全一致。
+      move: { spin: 0.5, far: 76, near: 48, strafe: 0.35, retreat: 0.5, clamp: { l: 30, r: 30, t: 30, b: 20 } },
+      pauseDuringInvuln: false, // 墨山君迁移前不因无敌暂停计时；山怒只有横幅与数值变化
+      phases: [
+        { at: 1.0, actions: ['shan-volley', 'shan-summon', 'shan-stomp', 'shan-rockfall'] }
+      ],
+      actions: [
+        {
+          id: 'shan-volley', family: 'barrage', primitive: 'ringVolley', telegraph: 0,
+          initial: 2.3, cooldown: [3.35, 3.35], weight: 1,
+          params: {
+            count: 13, speed: 68, bulletType: 'boss', radius: 5, damage: 10,
+            spawn: [20, 18], color: '#d45c43', offset: 'random', ring: true, shake: 2
+          },
+          enraged: { cooldown: [2.15, 2.15], params: { count: 20, speed: 82 } }
+        },
+        {
+          id: 'shan-summon', family: 'summon', primitive: 'summon', telegraph: 0,
+          initial: 4.5, cooldown: [9.4, 9.4], weight: 1,
+          params: {
+            count: 1, spread: [34, 26], totalCap: 8, toast: '墨山君 · 召来山魈',
+            types: [{ type: 'inkling', w: 0.65 }, { type: 'swift', w: 0.35 }]
+          },
+          enraged: { cooldown: [6.8, 6.8], params: { count: 2 } }
+        },
+        {
+          id: 'shan-stomp', family: 'slam', primitive: 'targetedHazard', telegraph: 1.0,
+          initial: 3.5, cooldown: [5.3, 5.3], weight: 1,
+          params: {
+            radius: 32, damage: 15, delay: 1.0, color: '#c95d48',
+            targetColor: '#d45c43', offsetY: 3
+          },
+          enraged: { cooldown: [3.5, 3.5], params: { radius: 38, damage: 18 } }
+        },
+        {
+          id: 'shan-rockfall', family: 'rockfall', primitive: 'rockfall', telegraph: 0.9,
+          initial: 6.5, cooldown: [8.5, 8.5], weight: 1,
+          params: {
+            count: [3, 5], spread: [62, 112], delay: 0.9, blastRadius: 26,
+            rubbleRadius: 15, rubbleLife: 4, damageMult: 0.8,
+            rollSpeed: 24, shake: 3, recover: 0.8, recoverDelay: 1.5
+          },
+          enraged: { cooldown: [7, 7], params: { count: [4, 5], rubbleLife: 4.5 } }
+        }
+      ],
+      signature: { id: 'shan-rockfall', hook: 'rockfall' }
+    },
 
-    if (d < e.r + p.r + 2 && e.contactCd <= 0) {
-      hurtPlayer(e.damage, e.x, e.y);
-      e.contactCd = 1.0;
+    boss2: {
+      name: '无相僧',
+      // 走位、无敌暂停与计时初值均与迁移前的 updateBossMonk 一致。
+      move: { spin: 0.4, far: 150, near: 90, strafe: 0.35, retreat: 0.5, clamp: { l: 30, r: 30, t: 30, b: 20 } },
+      phases: [
+        { at: 1.0, actions: ['monk-volley', 'monk-grid', 'monk-summon', 'monk-mirror'] },
+        {
+          at: 0.6,
+          actions: [
+            'monk-volley', 'monk-grid', 'monk-summon', 'monk-spiral',
+            'monk-mirror', 'monk-swap', 'monk-beads'
+          ]
+        }
+      ],
+      actions: [
+        {
+          id: 'monk-volley', family: 'barrage', primitive: 'ringVolley', telegraph: 0,
+          initial: 2.3, cooldown: [3.4, 3.4], weight: 1,
+          params: {
+            count: 14, speed: 66, bulletType: 'monk', radius: 4.5, damage: 10,
+            spawn: [20, 18], color: '#f1d59b', offset: 'rotateBefore', advance: 0.35,
+            ring: true, ringR0: 10, ringRadius: 34, particles: 12, glow: true, shake: 2
+          },
+          byPhase: { 2: { cooldown: [2.6, 2.6], params: { count: 18, speed: 76 } } }
+        },
+        {
+          id: 'monk-grid', family: 'grid', primitive: 'groundSpots', telegraph: 1.0,
+          initial: 3.4, cooldown: [8, 8], weight: 1,
+          params: {
+            player: true, offsetY: 3, random: 2, radius: 30, delay: 1.0, damage: 16,
+            color: '#c95d48', recover: 0.7, recoverDelay: 1.4
+          },
+          byPhase: { 2: { cooldown: [6.5, 6.5] } }
+        },
+        {
+          id: 'monk-summon', family: 'summon', primitive: 'summon', telegraph: 0,
+          initial: 4.5, cooldown: [9.5, 9.5], weight: 1,
+          params: {
+            count: 1, types: [{ type: 'scroll', w: 1 }], spread: [48, 36],
+            cap: 3, capType: 'scroll', totalCap: 8, toast: '无相僧 · 召来经卷灵'
+          },
+          byPhase: { 2: { cooldown: [8, 8], params: { cap: 4 } } }
+        },
+        {
+          id: 'monk-spiral', family: 'spiral', primitive: 'spiralStream', telegraph: 0,
+          initial: 5.0, cooldown: [9, 9], weight: 1,
+          params: {
+            count: 18, interval: 0.11, angleStep: 0.52, speed: 95, damage: 9,
+            bulletType: 'monk', radius: 4, life: 5, spawn: [20, 18], toast: '无相僧 · 万字印'
+          }
+        },
+        {
+          id: 'monk-mirror', family: 'mirror', primitive: 'summonMirrors', telegraph: 0,
+          initial: 1.2, cooldown: [11, 11], weight: 1,
+          params: { count: 2, toast: '无相僧 · 镜花水月' }
+        },
+        {
+          id: 'monk-swap', family: 'mirror', primitive: 'swapMirrors', telegraph: 0.7,
+          initial: 9, cooldown: [13, 13], weight: 1,
+          params: { wind: 0.7, color: '#f1d59b', toast: '无相僧 · 移形换位' }
+        },
+        {
+          id: 'monk-beads', family: 'beads', primitive: 'homingBurst', telegraph: 0,
+          initial: 6, cooldown: [7.5, 7.5], weight: 1,
+          params: {
+            count: 5, spread: 0.3, speed: 62, turnRate: 1.3, damage: 9,
+            radius: 4, bulletType: 'monk', life: 5, color: '#f1d59b',
+            toast: '无相僧 · 追魂佛珠'
+          }
+        }
+      ],
+      signature: { id: 'monk-mirror', hook: 'mirrors' }
+    },
+
+    boss3: {
+      name: '天劫化身',
+      move: { spin: 0.6, far: 110, near: 70, strafe: 0.3, retreat: 0.45, clamp: { l: 34, r: 34, t: 34, b: 24 } },
+      phases: [
+        {
+          at: 1.0,
+          actions: ['heaven-volley', 'heaven-stomp', 'heaven-summon', 'heaven-tribulation']
+        },
+        {
+          at: 0.66,
+          actions: [
+            'heaven-volley', 'heaven-field', 'heaven-summon', 'heaven-tribulation',
+            'heaven-orb', 'heaven-zone'
+          ]
+        },
+        {
+          at: 0.33,
+          actions: [
+            'heaven-volley', 'heaven-stomp', 'heaven-field', 'heaven-summon',
+            'heaven-shock', 'heaven-tribulation', 'heaven-orb', 'heaven-zone',
+            'heaven-storm'
+          ]
+        }
+      ],
+      actions: [
+        {
+          id: 'heaven-volley', family: 'barrage', primitive: 'ringVolley', telegraph: 0,
+          initial: 2.3, cooldown: [4.0, 4.0], weight: 1,
+          params: {
+            count: 16, speed: 78, bulletType: 'heaven', radius: 4.5, damage: 11,
+            spawn: [24, 20], color: '#b79be9', offset: 'rotateAfter', advance: 0.28,
+            ring: true, ringR0: 12, ringRadius: 40, particles: 14, glow: true, shake: 2
+          },
+          byPhase: {
+            2: {
+              cooldown: [3.4, 3.4],
+              params: {
+                count: 18, bulletType: 'fire', color: '#e38b58',
+                echo: { offset: 0.17, speedMult: 0.82, damage: 9, radius: 4, bulletType: 'fire' }
+              }
+            },
+            3: { cooldown: [2.6, 2.6], params: { count: 24, speed: 92, color: '#d45c43' } }
+          }
+        },
+        {
+          id: 'heaven-stomp', family: 'slam', primitive: 'groundSpots', telegraph: 1.1,
+          initial: 3.5, cooldown: [5.0, 5.0], weight: 1,
+          params: {
+            player: true, offsetY: 3, predicted: true, lead: 0.4, random: 0,
+            radius: 30, delay: 1.1, damage: 20, color: '#b79be9'
+          },
+          byPhase: { 3: { cooldown: [3.6, 3.6] } }
+        },
+        {
+          id: 'heaven-field', family: 'field', primitive: 'fieldsAt', telegraph: 0.8,
+          initial: 4.5, cooldown: [5.6, 5.6], weight: 1,
+          params: {
+            random: 3, radius: 34, life: 4, damage: 10, tick: 0.5,
+            color: '#e38b58', delay: 0.8, spawnRing: true
+          },
+          byPhase: { 3: { cooldown: [4.4, 4.4] } }
+        },
+        {
+          id: 'heaven-summon', family: 'summon', primitive: 'summon', telegraph: 0,
+          initial: 4.5, cooldown: [10, 10], weight: 1,
+          params: {
+            count: 1, types: [{ type: 'lantern', w: 1 }], spread: [48, 36],
+            totalCap: 9, toast: '天劫化身 · 劫影降临'
+          },
+          byPhase: {
+            2: { cooldown: [9, 9], params: { types: [{ type: 'drowned', w: 1 }] } },
+            3: {
+              cooldown: [8, 8],
+              params: { count: 2, symmetric: true, types: [{ type: 'shadow', w: 1 }] }
+            }
+          }
+        },
+        {
+          id: 'heaven-shock', family: 'shock', primitive: 'shockRing', telegraph: 0.7,
+          initial: 6.0, cooldown: [7, 7], weight: 1,
+          params: {
+            count: 36, gap: 5, randomGap: true, speed: 96, damage: 12, radius: 4.5,
+            bulletType: 'heaven', color: '#b79be9', spawn: [24, 24],
+            ringR1: 60, shake: 3
+          }
+        },
+        {
+          id: 'heaven-tribulation', family: 'tribulation', primitive: 'tribulation', telegraph: 0.4,
+          initial: 6.5, cooldown: [10, 10], weight: 1,
+          params: {
+            count: [3, 5], strikeDelay: 0.85, interval: 0.5, minInterval: 0.28,
+            radius: 24, damage: 11, color: '#b79be9', toast: '天劫化身 · 雷劫审判',
+            recover: 0.8, recoverDelay: 2.2
+          },
+          byPhase: {
+            2: { cooldown: [8.5, 8.5], params: { count: [4, 5], interval: 0.42 } },
+            3: { cooldown: [7, 7], params: { count: [5, 5], interval: 0.34 } }
+          }
+        },
+        {
+          id: 'heaven-orb', family: 'orb', primitive: 'homingBurst', telegraph: 0,
+          initial: 6.0, cooldown: [7, 7], weight: 1,
+          params: {
+            count: 3, spread: 0.55, speed: 52, turnRate: 0.85, damage: 10, radius: 5,
+            bulletType: 'heaven', life: 7, color: '#b79be9', toast: '天劫化身 · 追魂雷球'
+          }
+        },
+        {
+          id: 'heaven-zone', family: 'zone', primitive: 'arenaZone', telegraph: 0,
+          initial: 0.8, cooldown: [1, 1], weight: 1, oncePerPhase: true,
+          params: {
+            delay: 0.8, shrink: 2.4, fromR: 176, toR: 150, damage: 6, tick: 0.7,
+            color: '#b79be9', toast: '天劫化身 · 雷劫审判'
+          },
+          byPhase: {
+            3: { params: { fromR: 150, toR: 96, damage: 8 } }
+          }
+        },
+        {
+          id: 'heaven-storm', family: 'storm', primitive: 'thunderstorm', telegraph: 0,
+          initial: 7.0, cooldown: [12, 12], weight: 1,
+          params: {
+            count: 16, interval: 0.3, radius: 22, delay: 0.7, damage: 8,
+            color: '#b79be9', toast: '天劫化身 · 雷暴倾泻'
+          }
+        }
+      ],
+      signature: null
+    },
+
+    boss4: {
+      name: '残剑仙',
+      move: {
+        spin: 0.55, far: 90, near: 55, strafe: 0.35, retreat: 0.5,
+        clamp: { l: 30, r: 30, t: 30, b: 20 },
+        charge: { dashSpeed: 300, dashTime: 0.4, rest: 1.2, shake: 2.5 }
+      },
+      phases: [
+        { at: 1.0, actions: ['sword-volley', 'sword-summon', 'sword-array'] },
+        {
+          at: 0.6,
+          actions: ['sword-volley', 'sword-summon', 'sword-array', 'sword-storm', 'sword-combo']
+        }
+      ],
+      actions: [
+        {
+          id: 'sword-volley', family: 'barrage', primitive: 'groundSpots', telegraph: 0.9,
+          initial: 2.3, cooldown: [3.2, 3.2], weight: 1,
+          params: {
+            player: true, offsetY: 3, random: 2, radius: 26, delay: 0.9,
+            damageMult: 0.7, color: '#bfe6f2'
+          },
+          byPhase: {
+            2: {
+              primitive: 'ringVolley', cooldown: [2.4, 2.4],
+              params: {
+                count: 22, speed: 105, bulletType: 'sword', radius: 4, damage: 10,
+                spawn: [24, 20], color: '#bfe6f2', offset: 'random',
+                ring: true, ringR0: 10, ringRadius: 40, particles: 0, shake: 2
+              }
+            }
+          }
+        },
+        {
+          id: 'sword-summon', family: 'summon', primitive: 'summon', telegraph: 0,
+          initial: 4.5, cooldown: [8, 8], weight: 1,
+          params: {
+            count: 1, types: [{ type: 'swordSpirit', w: 1 }], spread: [46, 34],
+            totalCap: 9, toast: '残剑仙 · 剑灵听令'
+          },
+          byPhase: { 2: { cooldown: [6, 6] } }
+        },
+        {
+          id: 'sword-storm', family: 'charge', primitive: 'charge', telegraph: 1.0,
+          initial: 5.0, cooldown: [6, 6], weight: 1,
+          params: {
+            wind: 1.0, targetRadius: 22, color: '#bfe6f2',
+            toast: '残剑仙 · 断剑冲锋'
+          }
+        },
+        {
+          id: 'sword-array', family: 'array', primitive: 'swordArray', telegraph: 1.0,
+          initial: 6.5, cooldown: [9.5, 9.5], weight: 1,
+          params: {
+            radius: 104, endRadius: 10, delay: 1.0, life: 3.4, thickness: 12,
+            damage: 11, swords: 18, gapHalf: 0.5, spin: 0.75, color: '#bfe6f2',
+            toast: '残剑仙 · 万剑归宗', recover: 0.7, recoverDelay: 1.3
+          },
+          byPhase: {
+            2: { cooldown: [8, 8], params: { spin: 0.95, damage: 13 } }
+          }
+        },
+        {
+          id: 'sword-combo', family: 'combo', primitive: 'combo', telegraph: 0.5,
+          initial: 8.0, cooldown: [11, 11], weight: 1,
+          params: {
+            toast: '残剑仙 · 断剑三连',
+            tail: 1.4,
+            steps: [
+              {
+                at: 0, primitive: 'shockRing',
+                params: {
+                  count: 24, gap: 5, randomGap: true, speed: 105, damage: 9, radius: 4,
+                  bulletType: 'sword', color: '#bfe6f2', spawn: [22, 18], ringR1: 56, shake: 2
+                }
+              },
+              {
+                at: 0.7, primitive: 'charge',
+                params: {
+                  wind: 1.0, rest: 0, targetRadius: 24, color: '#bfe6f2',
+                  line: true, lineLength: 150, lineWidth: 20, lineDamage: 10,
+                  toast: '残剑仙 · 断剑冲锋'
+                }
+              },
+              {
+                at: 2.4, primitive: 'aimedSpread',
+                params: {
+                  count: 4, spread: 0.2, speed: 120, damage: 9, radius: 4,
+                  bulletType: 'sword', color: '#bfe6f2', spawn: [22, 18],
+                  muzzle: true, shake: 2
+                }
+              },
+              {
+                at: 2.7, primitive: 'recover',
+                params: { duration: 1.1, toast: '残剑仙 · 力竭' }
+              }
+            ]
+          }
+        }
+      ],
+      signature: null
+    },
+
+    boss5: {
+      name: '丹霞老祖',
+      move: { spin: 0.5, far: 115, near: 70, strafe: 0.3, retreat: 0.45, clamp: { l: 34, r: 34, t: 34, b: 24 } },
+      phases: [
+        {
+          at: 1.0,
+          actions: ['danxia-volley', 'danxia-field', 'danxia-summon', 'danxia-corridor']
+        },
+        {
+          at: 0.66,
+          actions: ['danxia-volley', 'danxia-field', 'danxia-summon', 'danxia-corridor']
+        },
+        {
+          at: 0.33,
+          actions: [
+            'danxia-volley', 'danxia-field', 'danxia-summon', 'danxia-corridor',
+            'danxia-shock', 'danxia-furnace'
+          ]
+        }
+      ],
+      actions: [
+        {
+          id: 'danxia-volley', family: 'barrage', primitive: 'aimedSpread', telegraph: 0,
+          initial: 2.3, cooldown: [3.6, 3.6], weight: 1,
+          params: {
+            count: 5, spread: 0.16, speed: 94, damage: 10, radius: 4.5,
+            bulletType: 'fire', color: '#ff9a5c', spawn: [22, 18], muzzle: true, shake: 1.6
+          },
+          byPhase: {
+            2: { cooldown: [3.0, 3.0], params: { count: 7 } },
+            3: { cooldown: [2.2, 2.2], params: { count: 9, speed: 110 } }
+          }
+        },
+        {
+          id: 'danxia-field', family: 'field', primitive: 'fieldsAt', telegraph: 0.8,
+          initial: 4.5, cooldown: [6, 6], weight: 1,
+          params: {
+            player: true, offsetY: 3, random: 0, radius: 36, life: 4, damage: 10,
+            tick: 0.5, color: '#e38b58', delay: 0.8
+          },
+          byPhase: {
+            2: { cooldown: [5, 5], params: { random: 2 } },
+            3: { cooldown: [4, 4], params: { random: 2 } }
+          }
+        },
+        {
+          id: 'danxia-summon', family: 'summon', primitive: 'summon', telegraph: 0,
+          initial: 4.5, cooldown: [9, 9], weight: 1,
+          params: {
+            count: 1, types: [{ type: 'danPuppet', w: 1 }], spread: [48, 36],
+            totalCap: 10, toast: '丹霞老祖 · 丹傀听令'
+          },
+          byPhase: {
+            2: { cooldown: [8, 8], params: { types: [{ type: 'fireLizard', w: 1 }] } },
+            3: {
+              cooldown: [7, 7],
+              params: {
+                count: 2, symmetric: true,
+                sequenceTypes: ['danPuppet', 'fireLizard']
+              }
+            }
+          }
+        },
+        {
+          id: 'danxia-shock', family: 'shock', primitive: 'shockRing', telegraph: 0.8,
+          initial: 6.0, cooldown: [6, 6], weight: 1,
+          params: {
+            count: 32, gap: 4, randomGap: true, speed: 112, damage: 12, radius: 4.5,
+            bulletType: 'fire', color: '#f1d59b', spawn: [24, 20],
+            ringR1: 70, shake: 3
+          }
+        },
+        {
+          id: 'danxia-corridor', family: 'corridor', primitive: 'combo', telegraph: 0.6,
+          initial: 7.5, cooldown: [13, 13], weight: 1,
+          params: {
+            toast: '丹霞老祖 · 地火走廊',
+            tail: 1.6, recover: 0.7, recoverDelay: 1.8,
+            steps: [
+              {
+                at: 0, primitive: 'fireCorridor',
+                params: {
+                  delay: 0.8, life: 4.2, width: 64, damage: 9, span: 86,
+                  color: '#e38b58', toast: '丹霞老祖 · 地火走廊'
+                }
+              },
+              {
+                at: 0.9, primitive: 'aimedSpread',
+                params: {
+                  count: 4, spread: 0.14, speed: 96, damage: 9, radius: 4.5,
+                  bulletType: 'fire', color: '#ff9a5c', spawn: [22, 18],
+                  muzzle: true, shake: 1.5
+                }
+              },
+              {
+                at: 2.4, primitive: 'groundSpots',
+                params: {
+                  player: true, offsetY: 3, random: 0, radius: 26, delay: 0.9,
+                  damage: 12, color: '#e38b58'
+                }
+              }
+            ]
+          },
+          byPhase: {
+            2: { cooldown: [11, 11] },
+            3: { cooldown: [9.5, 9.5] }
+          }
+        },
+        {
+          id: 'danxia-furnace', family: 'furnace', primitive: 'furnaceZone', telegraph: 1.0,
+          initial: 9.0, cooldown: [15, 15], weight: 1,
+          params: {
+            fromR: 132, toR: 58, delay: 1.0, life: 4.3, damage: 12,
+            color: '#ff9a5c', toast: '丹霞老祖 · 丹炉爆发',
+            recover: 0.8, recoverDelay: 1.6
+          }
+        }
+      ],
+      signature: null
     }
+  });
 
-    if (e.volleyTimer <= 0) {
-      e.volleyTimer = e.enraged ? 2.15 : 3.35;
-      const count = e.enraged ? 20 : 13;
-      const offset = rand(0, TAU);
-      for (let i = 0; i < count; i++) {
-        const a = offset + (i / count) * TAU;
+  // 六种效果原语的执行器。B01 先实现墨山君用到的三种，后续任务单在同一处扩展。
+  const BOSS_PRIMITIVES = {
+    // 环形弹幕：以首领为圆心均匀发射。支持固定角、随机角、旋转角与第二圈回声弹。
+    ringVolley(e, action, P) {
+      let offset;
+      if (P.offset === 'rotateBefore') {
+        e.volleyRot = (e.volleyRot || 0) + (P.advance || 0);
+        offset = e.volleyRot;
+      } else if (P.offset === 'rotateAfter') {
+        offset = e.volleyRot || 0;
+        e.volleyRot = offset + (P.advance || 0);
+      } else if (P.offset === 'fixed') {
+        offset = e.volleyRot || 0;
+      } else {
+        offset = rand(0, TAU);
+      }
+      const ox = P.spawn ? P.spawn[0] : 20;
+      const oy = P.spawn ? P.spawn[1] : 18;
+      const fire = (a, speed, damage, radius, type) => {
         game.enemyBullets.push({
-          type: 'boss', x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 18,
-          vx: Math.cos(a) * (e.enraged ? 82 : 68), vy: Math.sin(a) * (e.enraged ? 82 : 68),
-          r: 5, damage: 10, life: 6, trail: [], angle: a
+          type: type || P.bulletType || 'boss',
+          x: e.x + Math.cos(a) * ox, y: e.y + Math.sin(a) * oy,
+          vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+          r: radius, damage, life: P.life || 6, trail: [], angle: a
         });
+      };
+      for (let i = 0; i < P.count; i++) {
+        const a = offset + (i / P.count) * TAU;
+        fire(a, P.speed, P.damage, P.radius || 5);
+        if (P.echo) {
+          const b = a + P.echo.offset;
+          fire(b, P.speed * P.echo.speedMult, P.echo.damage, P.echo.radius || 4, P.echo.bulletType);
+        }
       }
-      addEffect('ring', { x: e.x, y: e.y, r0: 12, r1: 36, color: '#d45c43', life: 0.35, width: 2 });
-      spawnParticles(e.x, e.y, '#d45c43', 12, 55, 2, 0.5, {});
-      screenShake(2);
-    }
+      if (P.ring) addEffect('ring', { x: e.x, y: e.y, r0: P.ringR0 ?? 12, r1: P.ringRadius || 36, color: P.color, life: 0.35, width: 2 });
+      const particles = P.particles ?? 12;
+      if (particles > 0) spawnParticles(e.x, e.y, P.color, particles, 55, 2, 0.5, P.glow ? { glow: true } : {});
+      if (P.shake) screenShake(P.shake);
+    },
 
-    if (e.summonTimer <= 0) {
-      e.summonTimer = e.enraged ? 6.8 : 9.4;
-      const count = e.enraged ? 2 : 1;
-      for (let i = 0; i < count; i++) {
-        const a = (i / count) * TAU + rand(0, 1);
-        spawnEnemy(chance(0.65) ? 'inkling' : 'swift', e.x + Math.cos(a) * 34, e.y + Math.sin(a) * 26, {});
-      }
-      if (game.enemies.length < 8) showToast('墨山君 · 召来山魈');
-    }
-
-    if (e.stompTimer <= 0) {
-      e.stompTimer = e.enraged ? 3.5 : 5.3;
+    // 点名地面预警：在玩家当前位置落下圆形危险。
+    targetedHazard(e, action, P) {
+      const p = game.player;
+      const x = p.x + (P.offsetX || 0);
+      const y = p.y + (P.offsetY || 0);
+      const delay = P.delay ?? action.telegraph;
       game.hazards.push({
-        x: p.x, y: p.y + 3, r: e.enraged ? 38 : 32,
-        delay: 1.0, maxDelay: 1.0, damage: e.enraged ? 18 : 15,
-        life: 1.2, color: '#c95d48'
+        x, y, r: P.radius, delay, maxDelay: delay,
+        damage: P.damage, life: P.life || 1.2, color: TELEGRAPH.damage
       });
-      addEffect('target', { x: p.x, y: p.y + 3, r: e.enraged ? 38 : 32, color: '#d45c43', life: 1.0 });
-    }
-  }
+      addEffect('target', { x, y, r: P.radius, color: TELEGRAPH.damage, life: delay });
+    },
 
-  function updateBossMonk(e, dt, d, nx, ny) {
-    const p = game.player;
-    e.angle += dt * 0.4;
-    if (e.invulnT > 0) { e.invulnT = Math.max(0, e.invulnT - dt); return; }
-    const speedFactor = e.freezeT > 0 ? 0 : (e.slowT > 0 ? 0.65 : 1);
-    if (d > 150) { e.x += nx * e.speed * speedFactor * dt; e.y += ny * e.speed * speedFactor * dt; }
-    else if (d < 90) { e.x -= nx * e.speed * 0.5 * speedFactor * dt; e.y -= ny * e.speed * 0.5 * speedFactor * dt; }
-    else { e.x += -ny * e.strafe * e.speed * 0.35 * dt; e.y += nx * e.strafe * e.speed * 0.35 * dt; }
-    e.x = clamp(e.x, ARENA.l + 30, ARENA.r - 30);
-    e.y = clamp(e.y, ARENA.t + 30, ARENA.b - 20);
-
-    if (d < e.r + p.r + 2 && e.contactCd <= 0) {
-      hurtPlayer(e.damage, e.x, e.y);
-      e.contactCd = 1.0;
-    }
-
-    e.volleyTimer -= dt;
-    if (e.volleyTimer <= 0) {
-      e.volleyTimer = e.enraged ? 2.6 : 3.4;
-      e.volleyRot += 0.35;
-      const count = e.enraged ? 18 : 14;
+    // 召唤：从本章妖物池外生成首领专属小怪。capType 限制同类数量，totalCap 限制总妖物数。
+    summon(e, action, P) {
+      if (P.totalCap && game.enemies.filter((o) => !o.dead).length >= P.totalCap) return;
+      if (P.capType) {
+        const same = game.enemies.filter((o) => !o.dead && o.type === P.capType).length;
+        if (same >= (P.cap ?? Infinity)) return;
+      }
+      const count = P.count || 1;
+      const base = P.symmetric ? rand(0, TAU) : 0;
       for (let i = 0; i < count; i++) {
-        const a = e.volleyRot + (i / count) * TAU;
-        game.enemyBullets.push({
-          type: 'monk', x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 18,
-          vx: Math.cos(a) * (e.enraged ? 76 : 66), vy: Math.sin(a) * (e.enraged ? 76 : 66),
-          r: 4.5, damage: 10, life: 6, trail: [], angle: a
+        const a = P.symmetric
+          ? base + (i / count) * TAU
+          : (count === 1 ? rand(0, TAU) : (i / count) * TAU + rand(0, 1));
+        const type = P.sequenceTypes
+          ? P.sequenceTypes[i % P.sequenceTypes.length]
+          : weightedType(P.types);
+        spawnEnemy(type, e.x + Math.cos(a) * P.spread[0], e.y + Math.sin(a) * P.spread[1], {});
+      }
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 多点地面预警：玩家脚下 +（可选的）预判落点 + 若干随机落点。
+    groundSpots(e, action, P) {
+      const p = game.player;
+      const spots = [];
+      if (P.player) spots.push({ x: p.x, y: p.y + (P.offsetY || 0) });
+      if (P.predicted) {
+        spots.push({
+          x: clamp(p.x + p.moveX * p.speed * P.lead, ARENA.l + 30, ARENA.r - 30),
+          y: clamp(p.y + p.moveY * p.speed * P.lead, ARENA.t + 20, ARENA.b - 20)
         });
       }
-      addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: 34, color: '#f1d59b', life: 0.35, width: 2 });
-      spawnParticles(e.x, e.y, '#f1d59b', 12, 55, 2, 0.5, { glow: true });
-      screenShake(2);
-    }
-
-    e.gridTimer -= dt;
-    if (e.gridTimer <= 0) {
-      e.gridTimer = e.enraged ? 6.5 : 8;
-      const spots = [{ x: p.x, y: p.y + 3 }];
-      for (let i = 0; i < 2; i++) {
+      for (let i = 0; i < (P.random || 0); i++) {
         spots.push({ x: rand(ARENA.l + 40, ARENA.r - 40), y: rand(ARENA.t + 30, ARENA.b - 30) });
       }
+      const damage = P.damageMult != null ? e.damage * P.damageMult : P.damage;
       for (const s of spots) {
-        game.hazards.push({ x: s.x, y: s.y, r: 30, delay: 1.0, maxDelay: 1.0, damage: 16, life: 1.2, color: '#c95d48' });
-        addEffect('target', { x: s.x, y: s.y, r: 30, color: '#f1d59b', life: 1.0 });
-      }
-    }
-
-    e.summonTimer -= dt;
-    if (e.summonTimer <= 0) {
-      e.summonTimer = e.enraged ? 8 : 9.5;
-      const cap = e.enraged ? 4 : 3;
-      const scrolls = game.enemies.filter((o) => !o.dead && o.type === 'scroll').length;
-      if (scrolls < cap) {
-        const a = rand(0, TAU);
-        spawnEnemy('scroll', e.x + Math.cos(a) * 48, e.y + Math.sin(a) * 36, {});
-        if (game.enemies.length < 8) showToast('无相僧 · 召来经卷灵');
-      }
-    }
-
-    if (e.enraged) {
-      e.spiralTimer -= dt;
-      if (e.spiralTimer <= 0 && e.spiralBurst <= 0) {
-        e.spiralTimer = 9;
-        e.spiralBurst = 18;
-        e.spiralTick = 0;
-        e.spiralAngle = rand(0, TAU);
-        showToast('无相僧 · 万字印');
-      }
-      if (e.spiralBurst > 0) {
-        e.spiralTick -= dt;
-        if (e.spiralTick <= 0) {
-          e.spiralTick = 0.11;
-          game.enemyBullets.push({
-            type: 'monk',
-            x: e.x + Math.cos(e.spiralAngle) * 20, y: e.y + Math.sin(e.spiralAngle) * 18,
-            vx: Math.cos(e.spiralAngle) * 95, vy: Math.sin(e.spiralAngle) * 95,
-            r: 4, damage: 9, life: 5, trail: [], angle: e.spiralAngle
-          });
-          e.spiralAngle += 0.52;
-          e.spiralBurst--;
-        }
-      }
-    }
-  }
-
-  function updateBossHeaven(e, dt, d, nx, ny) {
-    const p = game.player;
-    e.angle += dt * 0.6;
-    if (e.invulnT > 0) { e.invulnT = Math.max(0, e.invulnT - dt); return; }
-    const phase = e.bossPhase || 1;
-    const speedFactor = e.freezeT > 0 ? 0 : (e.slowT > 0 ? 0.65 : 1);
-    if (d > 110) { e.x += nx * e.speed * speedFactor * dt; e.y += ny * e.speed * speedFactor * dt; }
-    else if (d < 70) { e.x -= nx * e.speed * 0.45 * speedFactor * dt; e.y -= ny * e.speed * 0.45 * speedFactor * dt; }
-    else { e.x += -ny * e.strafe * e.speed * 0.3 * dt; e.y += nx * e.strafe * e.speed * 0.3 * dt; }
-    e.x = clamp(e.x, ARENA.l + 34, ARENA.r - 34);
-    e.y = clamp(e.y, ARENA.t + 34, ARENA.b - 24);
-
-    if (d < e.r + p.r + 2 && e.contactCd <= 0) {
-      hurtPlayer(e.damage, e.x, e.y);
-      e.contactCd = 1.0;
-    }
-
-    e.volleyTimer -= dt;
-    if (e.volleyTimer <= 0) {
-      e.volleyTimer = phase === 1 ? 4.0 : phase === 2 ? 3.4 : 2.6;
-      const count = phase === 1 ? 16 : phase === 2 ? 18 : 24;
-      const bSpeed = phase === 3 ? 92 : 78;
-      const ringColor = phase === 1 ? '#b79be9' : phase === 2 ? '#e38b58' : '#d45c43';
-      const offset = e.volleyRot;
-      e.volleyRot += 0.28;
-      for (let i = 0; i < count; i++) {
-        const a = offset + (i / count) * TAU;
-        game.enemyBullets.push({
-          type: phase === 2 ? 'fire' : 'heaven',
-          x: e.x + Math.cos(a) * 24, y: e.y + Math.sin(a) * 20,
-          vx: Math.cos(a) * bSpeed, vy: Math.sin(a) * bSpeed,
-          r: 4.5, damage: 11, life: 6, trail: [], angle: a
+        game.hazards.push({
+          x: s.x, y: s.y, r: P.radius, delay: P.delay, maxDelay: P.delay,
+          damage, life: P.life || 1.2, color: TELEGRAPH.damage
         });
-        if (phase === 2) {
-          const b = a + 0.17;
-          game.enemyBullets.push({
-            type: 'fire',
-            x: e.x + Math.cos(b) * 24, y: e.y + Math.sin(b) * 20,
-            vx: Math.cos(b) * bSpeed * 0.82, vy: Math.sin(b) * bSpeed * 0.82,
-            r: 4, damage: 9, life: 6, trail: [], angle: b
-          });
+        if (P.effect !== false) {
+          addEffect('target', { x: s.x, y: s.y, r: P.radius, color: TELEGRAPH.damage, life: P.delay });
         }
       }
-      addEffect('ring', { x: e.x, y: e.y, r0: 12, r1: 40, color: ringColor, life: 0.35, width: 2 });
-      spawnParticles(e.x, e.y, ringColor, 14, 60, 2, 0.5, { glow: true });
-      screenShake(2);
-    }
+    },
 
-    if (phase !== 2) {
-      e.stompTimer -= dt;
-      if (e.stompTimer <= 0) {
-        e.stompTimer = phase === 1 ? 5.0 : 3.6;
-        const lead = 0.4;
-        const spots = [
-          { x: p.x, y: p.y + 3 },
-          {
-            x: clamp(p.x + p.moveX * p.speed * lead, ARENA.l + 30, ARENA.r - 30),
-            y: clamp(p.y + p.moveY * p.speed * lead, ARENA.t + 20, ARENA.b - 20)
-          }
-        ];
-        for (const s of spots) {
-          game.hazards.push({ x: s.x, y: s.y, r: 30, delay: 1.1, maxDelay: 1.1, damage: 20, life: 1.2, color: '#b79be9' });
-          addEffect('target', { x: s.x, y: s.y, r: 30, color: '#b79be9', life: 1.1 });
-        }
+    // 持续地火 / 场域：先给地面预警，再点燃持续伤害区域。
+    fieldsAt(e, action, P) {
+      const p = game.player;
+      const spots = [];
+      if (P.player) spots.push({ x: p.x, y: p.y + (P.offsetY || 0) });
+      for (let i = 0; i < (P.random || 0); i++) {
+        spots.push({ x: rand(ARENA.l + 40, ARENA.r - 40), y: rand(ARENA.t + 30, ARENA.b - 30) });
       }
-    }
-
-    if (phase >= 2) {
-      e.fieldTimer -= dt;
-      if (e.fieldTimer <= 0) {
-        e.fieldTimer = phase === 2 ? 5.6 : 4.4;
-        for (let i = 0; i < 3; i++) {
-          const x = rand(ARENA.l + 40, ARENA.r - 40);
-          const y = rand(ARENA.t + 30, ARENA.b - 30);
-          game.fields.push({ type: 'fire', x, y, r: 34, life: 4, maxLife: 4, damage: 10, tick: 0.5, color: '#e38b58' });
-          addEffect('ring', { x, y, r0: 2, r1: 34, color: '#e38b58', life: 0.4, width: 1.4 });
+      const delay = P.delay || 0;
+      for (const s of spots) {
+        game.fields.push({
+          type: 'fire', x: s.x, y: s.y, r: P.radius, life: P.life, maxLife: P.life,
+          damage: P.damage, tick: P.tick || 0.5, color: P.color,
+          delay, maxDelay: delay
+        });
+        if (delay > 0) {
+          // 落点伤害预警统一为红；紫色只用于持续场与安全区。
+          addEffect('target', { x: s.x, y: s.y, r: P.radius, color: TELEGRAPH.damage, life: delay });
+        } else if (P.targetEffect) {
+          addEffect('target', { x: s.x, y: s.y, r: P.radius, color: TELEGRAPH.damage, life: P.effectLife || 0.6 });
         }
+        if (P.spawnRing) addEffect('ring', { x: s.x, y: s.y, r0: 2, r1: P.radius, color: P.color, life: 0.4, width: 1.4 });
       }
-    }
+    },
 
-    e.summonTimer -= dt;
-    if (e.summonTimer <= 0) {
-      e.summonTimer = phase === 1 ? 10 : phase === 2 ? 9 : 8;
-      const a = rand(0, TAU);
-      if (phase === 1) {
-        spawnEnemy('lantern', e.x + Math.cos(a) * 48, e.y + Math.sin(a) * 36, {});
-      } else if (phase === 2) {
-        spawnEnemy('drowned', e.x + Math.cos(a) * 48, e.y + Math.sin(a) * 36, {});
-      } else {
-        for (let i = 0; i < 2; i++) {
-          const aa = a + i * Math.PI;
-          spawnEnemy('shadow', e.x + Math.cos(aa) * 48, e.y + Math.sin(aa) * 36, {});
-        }
-      }
-      if (game.enemies.length < 9) showToast('天劫化身 · 劫影降临');
-    }
-
-    if (phase === 3) {
-      e.shockTimer -= dt;
-      if (e.shockTimer <= 0) {
-        e.shockTimer = 7;
-        const count = 36;
-        const gap = 5;
-        const gapStart = Math.floor(rand(0, count));
-        for (let i = 0; i < count; i++) {
-          if (((i - gapStart + count) % count) < gap) continue;
-          const a = (i / count) * TAU;
-          game.enemyBullets.push({
-            type: 'heaven',
-            x: e.x + Math.cos(a) * 24, y: e.y + Math.sin(a) * 24,
-            vx: Math.cos(a) * 96, vy: Math.sin(a) * 96,
-            r: 4.5, damage: 12, life: 5, trail: [], angle: a
-          });
-        }
-        addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: 60, color: '#b79be9', life: 0.5, width: 2.5 });
-        screenShake(3);
-      }
-    }
-  }
-
-  function updateBossSword(e, dt, d, nx, ny) {
-    const p = game.player;
-    e.angle += dt * 0.55;
-    if (e.invulnT > 0) { e.invulnT = Math.max(0, e.invulnT - dt); return; }
-    const phase = e.bossPhase || 1;
-    const speedFactor = e.freezeT > 0 ? 0 : (e.slowT > 0 ? 0.65 : 1);
-
-    if (e.dashT > 0) {
-      e.dashT -= dt;
-      e.x += Math.cos(e.chargeAngle) * 300 * dt;
-      e.y += Math.sin(e.chargeAngle) * 300 * dt;
-      if (Math.random() < 0.6) addEffect('ghost', { x: e.x, y: e.y, cls: 'sword', facing: 1, alpha: 0.25, life: 0.2 });
-      if (e.dashT <= 0) e.restT = 1.2;
-    } else if (e.windT > 0) {
-      e.windT -= dt;
-      e.chargeAngle = Math.atan2(p.y - e.y, p.x - e.x);
-      if (e.windT <= 0) {
-        e.dashT = 0.4;
-        AudioFX.tone(220, 0.2, 'sawtooth', 0.025, 620);
-        screenShake(2.5);
-      }
-    } else if (d > 90) {
-      e.x += nx * e.speed * speedFactor * dt;
-      e.y += ny * e.speed * speedFactor * dt;
-    } else if (d < 55) {
-      e.x -= nx * e.speed * 0.5 * speedFactor * dt;
-      e.y -= ny * e.speed * 0.5 * speedFactor * dt;
-    } else {
-      e.x += -ny * e.strafe * e.speed * 0.35 * dt;
-      e.y += nx * e.strafe * e.speed * 0.35 * dt;
-    }
-    e.x = clamp(e.x, ARENA.l + 30, ARENA.r - 30);
-    e.y = clamp(e.y, ARENA.t + 30, ARENA.b - 20);
-
-    if (d < e.r + p.r + 2 && e.contactCd <= 0) {
-      hurtPlayer(e.damage, e.x, e.y);
-      e.contactCd = 1.0;
-    }
-
-    e.volleyTimer -= dt;
-    if (e.volleyTimer <= 0) {
-      e.volleyTimer = phase === 1 ? 3.2 : 2.4;
-      if (phase === 1) {
-        const spots = [{ x: p.x, y: p.y + 3 }];
-        for (let i = 0; i < 2; i++) {
-          spots.push({ x: rand(ARENA.l + 40, ARENA.r - 40), y: rand(ARENA.t + 30, ARENA.b - 30) });
-        }
-        for (const s of spots) {
-          game.hazards.push({
-            x: s.x, y: s.y, r: 26, delay: 0.9, maxDelay: 0.9,
-            damage: e.damage * 0.7, life: 1.2, color: '#bfe6f2'
-          });
-          addEffect('target', { x: s.x, y: s.y, r: 26, color: '#bfe6f2', life: 0.9 });
-        }
-      } else {
-        const count = 22;
-        const off = rand(0, TAU);
-        for (let i = 0; i < count; i++) {
-          const a = off + (i / count) * TAU;
-          game.enemyBullets.push({
-            type: 'sword', x: e.x + Math.cos(a) * 24, y: e.y + Math.sin(a) * 20,
-            vx: Math.cos(a) * 105, vy: Math.sin(a) * 105,
-            r: 4, damage: 10, life: 5, trail: [], angle: a
-          });
-        }
-        addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: 40, color: '#bfe6f2', life: 0.35, width: 2 });
-      }
-      screenShake(2);
-    }
-
-    e.summonTimer -= dt;
-    if (e.summonTimer <= 0) {
-      e.summonTimer = phase === 1 ? 8 : 6;
-      const a = rand(0, TAU);
-      spawnEnemy('swordSpirit', e.x + Math.cos(a) * 46, e.y + Math.sin(a) * 34, {});
-      if (game.enemies.length < 9) showToast('残剑仙 · 剑灵听令');
-    }
-
-    if (phase === 2) {
-      e.stormTimer = (e.stormTimer || 5) - dt;
-      if (e.stormTimer <= 0) {
-        e.stormTimer = 6;
-        e.windT = 0.6;
-        e.chargeAngle = Math.atan2(p.y - e.y, p.x - e.x);
-        addEffect('target', { x: p.x, y: p.y, r: 22, color: '#bfe6f2', life: 0.6 });
-        showToast('残剑仙 · 断剑冲锋');
-      }
-    }
-  }
-
-  function updateBossDanxia(e, dt, d, nx, ny) {
-    const p = game.player;
-    e.angle += dt * 0.5;
-    if (e.invulnT > 0) { e.invulnT = Math.max(0, e.invulnT - dt); return; }
-    const phase = e.bossPhase || 1;
-    const speedFactor = e.freezeT > 0 ? 0 : (e.slowT > 0 ? 0.65 : 1);
-    if (d > 115) { e.x += nx * e.speed * speedFactor * dt; e.y += ny * e.speed * speedFactor * dt; }
-    else if (d < 70) { e.x -= nx * e.speed * 0.45 * speedFactor * dt; e.y -= ny * e.speed * 0.45 * speedFactor * dt; }
-    else { e.x += -ny * e.strafe * e.speed * 0.3 * dt; e.y += nx * e.strafe * e.speed * 0.3 * dt; }
-    e.x = clamp(e.x, ARENA.l + 34, ARENA.r - 34);
-    e.y = clamp(e.y, ARENA.t + 34, ARENA.b - 24);
-
-    if (d < e.r + p.r + 2 && e.contactCd <= 0) {
-      hurtPlayer(e.damage, e.x, e.y);
-      e.contactCd = 1.0;
-    }
-
-    e.volleyTimer -= dt;
-    if (e.volleyTimer <= 0) {
-      e.volleyTimer = phase === 1 ? 3.6 : phase === 2 ? 3.0 : 2.2;
-      const count = phase === 1 ? 5 : phase === 2 ? 7 : 9;
+    // 扇形瞄准弹：朝玩家当前位置呈扇形发射。
+    aimedSpread(e, action, P) {
+      const p = game.player;
       const baseA = Math.atan2(p.y - e.y, p.x - e.x);
-      for (let i = 0; i < count; i++) {
-        const a = baseA + (i - (count - 1) / 2) * 0.16;
+      const ox = P.spawn ? P.spawn[0] : 22;
+      const oy = P.spawn ? P.spawn[1] : 18;
+      for (let i = 0; i < P.count; i++) {
+        const a = baseA + (i - (P.count - 1) / 2) * P.spread;
         game.enemyBullets.push({
-          type: 'fire', x: e.x + Math.cos(a) * 22, y: e.y + Math.sin(a) * 18,
-          vx: Math.cos(a) * (phase === 3 ? 110 : 94),
-          vy: Math.sin(a) * (phase === 3 ? 110 : 94),
-          r: 4.5, damage: 10, life: 5, trail: [], angle: a
+          type: P.bulletType || 'fire',
+          x: e.x + Math.cos(a) * ox, y: e.y + Math.sin(a) * oy,
+          vx: Math.cos(a) * P.speed, vy: Math.sin(a) * P.speed,
+          r: P.radius || 4.5, damage: P.damage, life: P.life || 5, trail: [], angle: a
         });
       }
-      addEffect('muzzle', { x: e.x, y: e.y, color: '#ff9a5c', life: 0.22, angle: baseA });
-      screenShake(1.6);
-    }
+      if (P.muzzle) addEffect('muzzle', { x: e.x, y: e.y, color: P.color, life: 0.22, angle: baseA });
+      if (P.shake) screenShake(P.shake);
+    },
 
-    e.fieldTimer -= dt;
-    if (e.fieldTimer <= 0) {
-      e.fieldTimer = phase === 1 ? 6 : phase === 2 ? 5 : 4;
-      const spots = [{ x: p.x, y: p.y + 3 }];
-      if (phase >= 2) {
-        for (let i = 0; i < 2; i++) {
-          spots.push({ x: rand(ARENA.l + 40, ARENA.r - 40), y: rand(ARENA.t + 30, ARENA.b - 30) });
-        }
+    // 带缺口的冲击环：整圈弹幕留出一段安全缝。
+    shockRing(e, action, P) {
+      const gapStart = P.randomGap ? Math.floor(rand(0, P.count)) : 0;
+      const ox = P.spawn ? P.spawn[0] : 24;
+      const oy = P.spawn ? P.spawn[1] : 24;
+      for (let i = 0; i < P.count; i++) {
+        if (((i - gapStart + P.count) % P.count) < P.gap) continue;
+        const a = (i / P.count) * TAU;
+        game.enemyBullets.push({
+          type: P.bulletType || 'heaven',
+          x: e.x + Math.cos(a) * ox, y: e.y + Math.sin(a) * oy,
+          vx: Math.cos(a) * P.speed, vy: Math.sin(a) * P.speed,
+          r: P.radius || 4.5, damage: P.damage, life: P.life || 5, trail: [], angle: a
+        });
       }
-      for (const s of spots) {
-        game.fields.push({ type: 'fire', x: s.x, y: s.y, r: 36, life: 4, maxLife: 4, damage: 10, tick: 0.5, color: '#e38b58' });
-        addEffect('target', { x: s.x, y: s.y, r: 36, color: '#e38b58', life: 0.6 });
-      }
-    }
+      addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: P.ringR1 || 60, color: P.color, life: 0.5, width: 2.5 });
+      screenShake(P.shake || 3);
+    },
 
-    e.summonTimer -= dt;
-    if (e.summonTimer <= 0) {
-      e.summonTimer = phase === 1 ? 9 : phase === 2 ? 8 : 7;
-      const a = rand(0, TAU);
-      if (phase === 1) {
-        spawnEnemy('danPuppet', e.x + Math.cos(a) * 48, e.y + Math.sin(a) * 36, {});
-      } else if (phase === 2) {
-        spawnEnemy('fireLizard', e.x + Math.cos(a) * 48, e.y + Math.sin(a) * 36, {});
+    // 蓄力冲锋：先读条锁定方向，随后由通用走位状态机执行冲刺。
+    // 可选线形预警标出冲锋走廊；rest 覆盖冲刺后的收招僵直。
+    charge(e, action, P) {
+      const p = game.player;
+      e.windT = P.wind ?? 0.6;
+      e.chargeAngle = Math.atan2(p.y - e.y, p.x - e.x);
+      e.chargeRest = P.rest != null ? P.rest : null;
+      addEffect('target', { x: p.x, y: p.y, r: P.targetRadius || 22, color: TELEGRAPH.charge, life: e.windT });
+      if (P.line) {
+        const len = P.lineLength || 150;
+        game.hazards.push({
+          shape: 'line', x1: e.x, y1: e.y,
+          x2: e.x + Math.cos(e.chargeAngle) * len,
+          y2: e.y + Math.sin(e.chargeAngle) * len,
+          w: P.lineWidth || 18, delay: e.windT, maxDelay: e.windT,
+          damage: P.lineDamage ?? 8, life: 0.35, color: TELEGRAPH.charge
+        });
+      }
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 螺旋连发：设置持续发射状态，由通用状态机逐帧喷出。
+    spiralStream(e, action, P) {
+      e.bossSpiral = {
+        remaining: P.count, tick: 0, interval: P.interval,
+        angle: rand(0, TAU), angleStep: P.angleStep,
+        speed: P.speed, damage: P.damage, bulletType: P.bulletType,
+        radius: P.radius, life: P.life, spawn: P.spawn
+      };
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 落石封路：在玩家周围落下 3–5 块预警落石，落地后留下碎石区。
+    rockfall(e, action, P) {
+      const p = game.player;
+      const minCount = P.count[0];
+      const maxCount = P.count[1];
+      const count = minCount + Math.floor(rand(0, maxCount - minCount + 1));
+      const base = Math.atan2(p.y - e.y, p.x - e.x);
+      for (let i = 0; i < count; i++) {
+        const a = base + (i / count) * TAU + rand(-0.4, 0.4);
+        const d = rand(P.spread[0], P.spread[1]);
+        const x = clamp(p.x + Math.cos(a) * d, ARENA.l + 20, ARENA.r - 20);
+        const y = clamp(p.y + Math.sin(a) * d * 0.8, ARENA.t + 16, ARENA.b - 14);
+        game.hazards.push({
+          x, y, r: P.blastRadius, delay: P.delay, maxDelay: P.delay,
+          damage: e.damage * P.damageMult, life: 1.2, color: TELEGRAPH.damage, kind: 'rock',
+          rubble: {
+            r: P.rubbleRadius, life: P.rubbleLife,
+            rolling: !!e.enraged, speed: P.rollSpeed
+          }
+        });
+        addEffect('target', { x, y, r: P.blastRadius, color: TELEGRAPH.damage, life: P.delay });
+      }
+      screenShake(P.shake || 3);
+    },
+
+    // 线形预警伤害：沿一条线延迟爆发，用于激光、冲锋路径与剑气走廊。
+    lineHazard(e, action, P) {
+      const p = game.player;
+      const angle = P.angle != null
+        ? P.angle
+        : Math.atan2(p.y - e.y, p.x - e.x) + (P.angleOffset || 0);
+      let x1, y1, x2, y2;
+      if (P.origin === 'boss') {
+        x1 = e.x;
+        y1 = e.y;
+        x2 = e.x + Math.cos(angle) * P.length;
+        y2 = e.y + Math.sin(angle) * P.length;
       } else {
-        spawnEnemy('danPuppet', e.x + Math.cos(a) * 48, e.y + Math.sin(a) * 36, {});
-        spawnEnemy('fireLizard', e.x + Math.cos(a + Math.PI) * 48, e.y + Math.sin(a + Math.PI) * 36, {});
+        const half = P.length / 2;
+        x1 = p.x - Math.cos(angle) * half;
+        y1 = p.y - Math.sin(angle) * half;
+        x2 = p.x + Math.cos(angle) * half;
+        y2 = p.y + Math.sin(angle) * half;
       }
-      if (game.enemies.length < 10) showToast('丹霞老祖 · 丹傀听令');
-    }
+      const delay = P.delay ?? action.telegraph;
+      game.hazards.push({
+        shape: 'line', x1, y1, x2, y2, w: P.width,
+        delay, maxDelay: delay, damage: P.damage, life: 1.2,
+        color: P.color || TELEGRAPH.damage
+      });
+      addEffect('target', { x: p.x, y: p.y, r: 16, color: P.color || TELEGRAPH.damage, life: delay });
+    },
 
-    if (phase === 3) {
-      e.shockTimer -= dt;
-      if (e.shockTimer <= 0) {
-        e.shockTimer = 6;
-        const count = 32;
-        const gap = 4;
-        const start = Math.floor(rand(0, count));
-        for (let i = 0; i < count; i++) {
-          if (((i - start + count) % count) < gap) continue;
-          const a = (i / count) * TAU;
-          game.enemyBullets.push({
-            type: 'fire', x: e.x + Math.cos(a) * 24, y: e.y + Math.sin(a) * 20,
-            vx: Math.cos(a) * 112, vy: Math.sin(a) * 112,
-            r: 4.5, damage: 12, life: 5, trail: [], angle: a
-          });
+    // 无相镜像：补足场上镜像数量，镜像由首领定义、不进入章节妖物池。
+    summonMirrors(e, action, P) {
+      const alive = game.enemies.filter((o) => !o.dead && o.mirror).length;
+      if (alive >= P.count) return;
+      for (let i = alive; i < P.count; i++) spawnMirror(e, i);
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 移形换位：先给本体与镜像各一个可读预警，短暂延迟后交换位置。
+    swapMirrors(e, action, P) {
+      const mirrors = game.enemies.filter((o) => !o.dead && o.mirror);
+      if (!mirrors.length) return;
+      const target = mirrors[Math.floor(rand(0, mirrors.length))];
+      e.monkSwap = { t: P.wind, target };
+      addEffect('target', { x: e.x, y: e.y, r: 26, color: P.color, life: P.wind });
+      addEffect('target', { x: target.x, y: target.y, r: 26, color: P.color, life: P.wind });
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 追踪佛珠：带转向速率的敌方弹幕，可被走位甩开。
+    homingBurst(e, action, P) {
+      const p = game.player;
+      const baseA = Math.atan2(p.y - e.y, p.x - e.x);
+      for (let i = 0; i < P.count; i++) {
+        const a = baseA + (i - (P.count - 1) / 2) * P.spread + rand(-0.05, 0.05);
+        game.enemyBullets.push({
+          type: P.bulletType || 'monk',
+          x: e.x + Math.cos(a) * 20, y: e.y + Math.sin(a) * 18,
+          vx: Math.cos(a) * P.speed, vy: Math.sin(a) * P.speed,
+          r: P.radius || 4, damage: P.damage, life: P.life || 5,
+          trail: [], angle: a, homing: true, turnRate: P.turnRate || 1.2
+        });
+      }
+      addEffect('ring', { x: e.x, y: e.y, r0: 8, r1: 34, color: P.color, life: 0.35, width: 1.8 });
+      spawnParticles(e.x, e.y, P.color, 12, 55, 2, 0.5, { glow: true });
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 剑阵收拢：预警后落剑围住玩家，剑环持续向内收拢，只留两道移动缝隙。
+    swordArray(e, action, P) {
+      const p = game.player;
+      const delay = P.delay ?? action.telegraph;
+      const radius = P.radius ?? 104;
+      const life = P.life ?? 3.4;
+      game.swordRings.push({
+        x: p.x, y: p.y, r: radius, fromR: radius, toR: P.endRadius ?? 10,
+        delay, maxDelay: delay, life, maxLife: life,
+        damage: P.damage ?? 11, w: P.thickness ?? 12,
+        swords: P.swords ?? 18, gapHalf: P.gapHalf ?? 0.5,
+        rot: rand(0, TAU), spin: P.spin ?? 0.75, tick: 0, slam: 0,
+        color: P.color || '#bfe6f2'
+      });
+      addEffect('target', { x: p.x, y: p.y, r: radius + 10, color: TELEGRAPH.damage, life: delay });
+      addEffect('ring', { x: p.x, y: p.y, r0: radius * 0.7, r1: radius, color: TELEGRAPH.damage, life: delay, width: 1.4 });
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 脚本化连招：按时间表依次触发原语；连招期间暂停抽取新招式。
+    combo(e, action, P) {
+      const steps = (P.steps || []).map((s) => ({ ...s, at: s.at ?? 0 }));
+      const endAt = steps.reduce((m, s) => Math.max(m, s.at), 0) + (P.tail ?? 1.2);
+      e.bossCombo = { steps, t: 0, endAt, actionId: action.id };
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 收招：主动留出不动、不出招的反打窗口。
+    recover(e, action, P) {
+      e.restT = Math.max(e.restT || 0, P.duration ?? 1.0);
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 地火走廊：预警后点燃全场，只留一条会横移的安全走廊。
+    fireCorridor(e, action, P) {
+      const cx = (ARENA.l + ARENA.r) / 2;
+      const cy = (ARENA.t + ARENA.b) / 2;
+      const dir = chance(0.5) ? 1 : -1;
+      const span = P.span ?? 86;
+      const delay = P.delay ?? 0.8;
+      const life = P.life ?? 4.2;
+      game.fireCorridor = {
+        x: cx, y: cy, angle: rand(0, TAU), width: P.width ?? 64,
+        offset: -span * dir, from: -span * dir, to: span * dir,
+        delay, maxDelay: delay, t: 0, life, maxLife: life,
+        sweep: P.sweep ?? life * 0.9, damage: P.damage ?? 9,
+        tickT: 0, color: P.color || '#e38b58'
+      };
+      addEffect('target', { x: cx, y: cy, r: 40, color: TELEGRAPH.zone, life: delay });
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 丹炉爆发：全场火海持续收缩，只留中心安全圈。
+    furnaceZone(e, action, P) {
+      const cx = (ARENA.l + ARENA.r) / 2;
+      const cy = (ARENA.t + ARENA.b) / 2;
+      const delay = P.delay ?? 1.0;
+      const life = P.life ?? 4.3;
+      game.furnaceZone = {
+        x: cx, y: cy, r: P.fromR ?? 132, fromR: P.fromR ?? 132, toR: P.toR ?? 58,
+        delay, maxDelay: delay, t: 0, life, maxLife: life,
+        shrink: P.shrink ?? life * 0.85, damage: P.damage ?? 12,
+        tickT: 0, color: P.color || '#ff9a5c'
+      };
+      screenShake(4);
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 雷劫审判：连续点名玩家当前位置，落雷间隔逐道缩短。
+    tribulation(e, action, P) {
+      const min = P.count[0];
+      const max = P.count[1];
+      const count = min + Math.floor(rand(0, max - min + 1));
+      e.tribulation = {
+        remaining: count, t: P.first ?? 0.25,
+        interval: P.interval ?? 0.5, minInterval: P.minInterval ?? 0.28,
+        radius: P.radius ?? 24, strikeDelay: P.strikeDelay ?? 0.85,
+        damage: P.damage ?? 11, color: P.color || '#b79be9'
+      };
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 安全区收缩：以场地中心为圆心，把可站区域逐阶段收紧。
+    arenaZone(e, action, P) {
+      const cx = (ARENA.l + ARENA.r) / 2;
+      const cy = (ARENA.t + ARENA.b) / 2;
+      const delay = P.delay ?? 0.6;
+      const fromR = P.fromR ?? 176;
+      const toR = P.toR ?? 150;
+      game.arenaZone = {
+        x: cx, y: cy, r: fromR, fromR, toR: toR,
+        delay, maxDelay: delay, t: 0, shrink: P.shrink ?? 2.4,
+        damage: P.damage ?? 6, tick: P.tick ?? 0.7, tickT: 0,
+        color: P.color || '#b79be9'
+      };
+      addEffect('ring', {
+        x: cx, y: cy, r0: fromR + 24, r1: toR,
+        color: P.color || '#b79be9', life: 0.9, width: 2.4
+      });
+      if (P.toast) showToast(P.toast);
+    },
+
+    // 全场雷暴：在场地内随机落雷，与中心安全圈叠加形成终局压力。
+    thunderstorm(e, action, P) {
+      e.thunderstorm = {
+        remaining: P.count ?? 14, t: P.first ?? 0.2,
+        interval: P.interval ?? 0.3, radius: P.radius ?? 22,
+        strikeDelay: P.delay ?? 0.7, damage: P.damage ?? 8,
+        color: P.color || '#b79be9'
+      };
+      if (P.toast) showToast(P.toast);
+    }
+  };
+
+  // 每个首领唯一的招牌代码钩子：只负责数据表难以表达的状态与表现。
+  const BOSS_SIGNATURES = {
+    rockfall: {
+      onEnrage(e) {
+        for (const r of game.rubble) {
+          r.rolling = true;
+          const a = rand(0, TAU);
+          r.vx = Math.cos(a) * 26;
+          r.vy = Math.sin(a) * 26;
         }
-        addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: 70, color: '#f1d59b', life: 0.5, width: 2.5 });
+        if (game.rubble.length) showToast('墨山君 · 碎石滚落');
+      }
+    },
+    mirrors: {
+      onUpdate(e, dt) {
+        const swap = e.monkSwap;
+        if (!swap) return;
+        swap.t -= dt;
+        if (swap.t > 0) return;
+        e.monkSwap = null;
+        const target = swap.target && !swap.target.dead ? swap.target : null;
+        if (!target) return;
+        const bx = e.x;
+        const by = e.y;
+        e.x = target.x;
+        e.y = target.y;
+        target.x = bx;
+        target.y = by;
+        target.orbitAngle = Math.atan2(target.y - e.y, target.x - e.x);
+        addEffect('ring', { x: e.x, y: e.y, r0: 6, r1: 40, color: '#f1d59b', life: 0.4, width: 2 });
+        addEffect('ring', { x: target.x, y: target.y, r0: 6, r1: 40, color: '#f1d59b', life: 0.4, width: 2 });
+        spawnParticles(e.x, e.y, '#f1d59b', 20, 80, 2, 0.6, { glow: true });
         screenShake(3);
       }
     }
+  };
+
+  function bossSignature(def) {
+    return def && def.signature ? BOSS_SIGNATURES[def.signature.hook] || null : null;
+  }
+
+  const bossActionHistory = [];
+  let bossActionSeq = 0;
+
+  function deepFreeze(value) {
+    if (value && (typeof value === 'object' || typeof value === 'function') && !Object.isFrozen(value)) {
+      Object.freeze(value);
+      for (const key of Object.keys(value)) deepFreeze(value[key]);
+    }
+    return value;
+  }
+
+  function weightedType(types) {
+    if (!types || !types.length) return 'inkling';
+    if (types.length === 1) return types[0].type; // 不消耗随机数，保持与迁移前同一 RNG 流
+    let total = 0;
+    for (const t of types) total += t.w ?? 1;
+    let roll = Math.random() * total;
+    for (const t of types) { roll -= (t.w ?? 1); if (roll <= 0) return t.type; }
+    return types[types.length - 1].type;
+  }
+
+  function bossActionById(def, id) {
+    return def.actions.find((a) => a.id === id) || null;
+  }
+
+  // 阶段索引：phases 的 at 为气血比例阈值，第一项固定 1.0，后续按降序排列。
+  // 与 checkBossPhase 的严格小于保持一致，避免在阈值上提前一帧切换招式表。
+  function bossPhaseIndex(e, def) {
+    const frac = e.maxHp > 0 ? e.hp / e.maxHp : 0;
+    let index = 0;
+    for (let i = 1; i < def.phases.length; i++) {
+      if (frac < def.phases[i].at) index = i;
+    }
+    return index;
+  }
+
+  function initBossActionTimers(e, def) {
+    e.bossActionTimers = {};
+    e.bossActionUsed = {};
+    e.bossActionPhase = -1;
+    e.bossFamilyRun = null;
+    for (const action of def.actions) {
+      e.bossActionTimers[action.id] = action.initial ?? (action.cooldown ? action.cooldown[0] : 0);
+    }
+  }
+
+  // 合并参数：阶段覆盖（byPhase）先于狂暴覆盖（enraged），仅覆盖声明过的字段。
+  function bossPhaseOverride(action, phase) {
+    return (action.byPhase && action.byPhase[String(phase)]) || null;
+  }
+
+  function bossActionParams(action, enraged, phase) {
+    let params = action.params;
+    const override = bossPhaseOverride(action, phase);
+    if (override && override.params) params = { ...params, ...override.params };
+    if (enraged && action.enraged && action.enraged.params) params = { ...params, ...action.enraged.params };
+    return params;
+  }
+
+  function bossActionCooldown(action, enraged, phase) {
+    const override = bossPhaseOverride(action, phase);
+    const cd = (override && override.cooldown) ||
+      (enraged && action.enraged && action.enraged.cooldown) ||
+      action.cooldown || [1, 1];
+    // 固定冷却不消耗随机数，避免扰动与迁移前一致的 RNG 流。
+    return cd[0] === cd[1] ? cd[0] : rand(cd[0], cd[1]);
+  }
+
+  function eligibleBossActions(e, def, phaseIndex) {
+    const pool = [];
+    for (const id of def.phases[phaseIndex].actions) {
+      const action = bossActionById(def, id);
+      if (!action) continue;
+      if ((e.bossActionTimers[id] ?? 0) > 0) continue;
+      if (action.oncePerPhase && e.bossActionUsed[id]) continue;
+      pool.push(action);
+    }
+    // 同一招式族不连续出现超过 2 次；若只剩该族可用，本帧等待而不是破例。
+    if (e.bossFamilyRun && e.bossFamilyRun.count >= 2) {
+      const filtered = pool.filter((a) => a.family !== e.bossFamilyRun.family);
+      if (!filtered.length) return [];
+      return filtered;
+    }
+    return pool;
+  }
+
+  function fireBossAction(e, def, action, phaseIndex) {
+    const phase = e.bossPhase || (phaseIndex + 1);
+    const override = bossPhaseOverride(action, phase);
+    const primitiveId = (override && override.primitive) || action.primitive;
+    const primitive = BOSS_PRIMITIVES[primitiveId];
+    if (!primitive) {
+      console.warn('[ink-rogue] 未知首领招式原语：' + primitiveId);
+      return;
+    }
+    const params = bossActionParams(action, e.enraged, phase);
+    primitive(e, action, params, { phase, phaseIndex });
+    // 大招收招：预警与伤害结算之后留出可反打的僵直窗口。
+    if (params.recover) {
+      const rest = params.recover;
+      const leaveRest = () => {
+        if (!e.dead && e.boss) e.restT = Math.max(e.restT || 0, rest);
+      };
+      if (params.recoverDelay) game.tasks.push({ t: params.recoverDelay, fn: leaveRest });
+      else leaveRest();
+    }
+    e.bossActionTimers[action.id] = bossActionCooldown(action, e.enraged, phase);
+    if (action.oncePerPhase) e.bossActionUsed[action.id] = true;
+    if (e.bossFamilyRun && e.bossFamilyRun.family === action.family) e.bossFamilyRun.count++;
+    else e.bossFamilyRun = { family: action.family, count: 1 };
+    bossActionHistory.push({
+      id: action.id,
+      family: action.family,
+      phase,
+      at: +game.time.toFixed(2),
+      seq: ++bossActionSeq
+    });
+    if (bossActionHistory.length > 80) bossActionHistory.shift();
+  }
+
+  // 螺旋连发等持续招式：逐帧推进，独立于权重抽取。
+  function tickBossStreams(e, dt) {
+    const s = e.bossSpiral;
+    if (!s) return;
+    s.tick -= dt;
+    const ox = s.spawn ? s.spawn[0] : 20;
+    const oy = s.spawn ? s.spawn[1] : 18;
+    while (s.remaining > 0 && s.tick <= 0) {
+      s.tick += s.interval;
+      game.enemyBullets.push({
+        type: s.bulletType,
+        x: e.x + Math.cos(s.angle) * ox, y: e.y + Math.sin(s.angle) * oy,
+        vx: Math.cos(s.angle) * s.speed, vy: Math.sin(s.angle) * s.speed,
+        r: s.radius, damage: s.damage, life: s.life, trail: [], angle: s.angle
+      });
+      s.angle += s.angleStep;
+      s.remaining--;
+    }
+    if (s.remaining <= 0) e.bossSpiral = null;
+  }
+
+  // 脚本化连招：按时间表推进，各步复用共享原语；连招结束前不再抽取新招式。
+  function tickBossCombo(e, dt) {
+    const combo = e.bossCombo;
+    if (!combo) return;
+    combo.t += dt;
+    while (combo.steps.length && combo.t >= combo.steps[0].at) {
+      const step = combo.steps.shift();
+      const primitive = BOSS_PRIMITIVES[step.primitive];
+      if (primitive) {
+        primitive(e, { id: combo.actionId, telegraph: step.telegraph ?? 0.5 }, step.params || {});
+      }
+    }
+    if (!combo.steps.length && combo.t >= combo.endAt) e.bossCombo = null;
+  }
+
+  // 雷劫柱：按逐渐缩短的间隔点名玩家当前位置，延迟落雷。
+  function tickBossTribulation(e, dt) {
+    const tr = e.tribulation;
+    if (!tr) return;
+    tr.t -= dt;
+    let guard = 0;
+    while (tr.t <= 0 && tr.remaining > 0 && guard++ < 12) {
+      const p = game.player;
+      if (!p) break;
+      const x = clamp(p.x + rand(-6, 6), ARENA.l + 12, ARENA.r - 12);
+      const y = clamp(p.y + rand(-6, 6), ARENA.t + 10, ARENA.b - 8);
+      game.hazards.push({
+        x, y, r: tr.radius, delay: tr.strikeDelay, maxDelay: tr.strikeDelay,
+        damage: tr.damage, life: 1.1, color: TELEGRAPH.damage, kind: 'lightning'
+      });
+      addEffect('target', { x, y, r: tr.radius, color: TELEGRAPH.damage, life: tr.strikeDelay });
+      tr.remaining--;
+      tr.t += tr.interval;
+      tr.interval = Math.max(tr.minInterval, tr.interval * 0.85);
+    }
+    if (tr.remaining <= 0) e.tribulation = null;
+  }
+
+  // 全场雷暴：随机落雷，不受玩家位置引导。
+  function tickBossStorm(e, dt) {
+    const st = e.thunderstorm;
+    if (!st) return;
+    st.t -= dt;
+    let guard = 0;
+    while (st.t <= 0 && st.remaining > 0 && guard++ < 8) {
+      const x = rand(ARENA.l + 20, ARENA.r - 20);
+      const y = rand(ARENA.t + 16, ARENA.b - 14);
+      game.hazards.push({
+        x, y, r: st.radius, delay: st.strikeDelay, maxDelay: st.strikeDelay,
+        damage: st.damage, life: 1.1, color: TELEGRAPH.damage, kind: 'lightning'
+      });
+      addEffect('target', { x, y, r: st.radius, color: TELEGRAPH.damage, life: st.strikeDelay });
+      st.remaining--;
+      st.t += st.interval;
+    }
+    if (st.remaining <= 0) e.thunderstorm = null;
+  }
+
+  function updateBossFromDef(e, def, dt, d, nx, ny) {
+    const p = game.player;
+    const M = def.move;
+    e.angle += dt * (M.spin || 0);
+    if (def.pauseDuringInvuln !== false && e.invulnT > 0) {
+      e.invulnT = Math.max(0, e.invulnT - dt);
+      return;
+    }
+    tickBossCombo(e, dt);
+    tickBossTribulation(e, dt);
+    tickBossStorm(e, dt);
+    if (e.restT > 0) {
+      // 收招僵直：不移动、不出招，给玩家明确的输出窗口。
+      e.restT = Math.max(0, e.restT - dt);
+      e.contactCd = Math.max(0, e.contactCd - dt);
+      return;
+    }
+    const speedFactor = e.freezeT > 0 ? 0 : (e.slowT > 0 ? 0.65 : 1);
+    const moveNormal = () => {
+      if (d > M.far) {
+        e.x += nx * e.speed * speedFactor * dt;
+        e.y += ny * e.speed * speedFactor * dt;
+      } else if (d < M.near) {
+        e.x -= nx * e.speed * (M.retreat ?? 0.5) * speedFactor * dt;
+        e.y -= ny * e.speed * (M.retreat ?? 0.5) * speedFactor * dt;
+      } else {
+        e.x += -ny * e.strafe * e.speed * (M.strafe ?? 0.35) * dt;
+        e.y += nx * e.strafe * e.speed * (M.strafe ?? 0.35) * dt;
+      }
+    };
+    if (M.charge && e.dashT > 0) {
+      e.dashT -= dt;
+      e.x += Math.cos(e.chargeAngle) * M.charge.dashSpeed * dt;
+      e.y += Math.sin(e.chargeAngle) * M.charge.dashSpeed * dt;
+      if (Math.random() < 0.6) addEffect('ghost', { x: e.x, y: e.y, cls: 'sword', facing: 1, alpha: 0.25, life: 0.2 });
+      if (e.dashT <= 0) e.restT = e.chargeRest != null ? e.chargeRest : M.charge.rest;
+    } else if (M.charge && e.windT > 0) {
+      e.windT -= dt;
+      if (e.windT <= 0) {
+        e.dashT = M.charge.dashTime;
+        AudioFX.tone(220, 0.2, 'sawtooth', 0.025, 620);
+        screenShake(M.charge.shake);
+      }
+    } else {
+      moveNormal();
+    }
+    e.x = clamp(e.x, ARENA.l + M.clamp.l, ARENA.r - M.clamp.r);
+    e.y = clamp(e.y, ARENA.t + M.clamp.t, ARENA.b - M.clamp.b);
+
+    if (d < e.r + p.r + 2 && e.contactCd <= 0) {
+      hurtPlayer(e.damage, e.x, e.y);
+      e.contactCd = 1.0;
+    }
+
+    if (!e.bossActionTimers) initBossActionTimers(e, def);
+
+    const phaseIndex = bossPhaseIndex(e, def);
+    if (e.bossActionPhase !== phaseIndex) {
+      e.bossActionPhase = phaseIndex;
+      e.bossActionUsed = {};
+    }
+    for (const id of def.phases[phaseIndex].actions) {
+      if (e.bossActionTimers[id] != null) e.bossActionTimers[id] -= dt;
+    }
+    if (!e.bossCombo) {
+      const pool = eligibleBossActions(e, def, phaseIndex);
+      if (pool.length) {
+        let chosen = pool[0];
+        if (pool.length > 1) {
+          let total = 0;
+          for (const action of pool) total += action.weight ?? 1;
+          let roll = Math.random() * total;
+          chosen = pool[pool.length - 1];
+          for (const action of pool) {
+            roll -= (action.weight ?? 1);
+            if (roll <= 0) { chosen = action; break; }
+          }
+        }
+        fireBossAction(e, def, chosen, phaseIndex);
+      }
+    }
+    const signature = bossSignature(def);
+    if (signature && signature.onUpdate) signature.onUpdate(e, dt);
+    tickBossStreams(e, dt);
+  }
+
+  function updateBossByType(e, dt, d, nx, ny) {
+    const def = BOSS_DEFS[e.type];
+    if (def) updateBossFromDef(e, def, dt, d, nx, ny);
   }
 
   function updateProjectiles(dt) {
@@ -6098,6 +7008,18 @@
       b.life -= dt;
       b.trail.push({ x: b.x, y: b.y });
       if (b.trail.length > 8) b.trail.shift();
+      if (b.homing && p) {
+        const cur = Math.atan2(b.vy, b.vx);
+        const desired = Math.atan2(p.y - b.y, p.x - b.x);
+        let diff = desired - cur;
+        while (diff > Math.PI) diff -= TAU;
+        while (diff < -Math.PI) diff += TAU;
+        const na = cur + clamp(diff, -(b.turnRate || 1.2) * dt, (b.turnRate || 1.2) * dt);
+        const speed = Math.hypot(b.vx, b.vy) || 1;
+        b.vx = Math.cos(na) * speed;
+        b.vy = Math.sin(na) * speed;
+        b.angle = na;
+      }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
       if (b.life <= 0 || b.x < -20 || b.x > W + 20 || b.y < -20 || b.y > H + 20) { b.dead = true; continue; }
@@ -6185,6 +7107,10 @@
   function updateFields(dt) {
     const p = game.player;
     for (const f of game.fields) {
+      if (f.delay > 0) {
+        f.delay -= dt;
+        continue;
+      }
       f.life -= dt;
       if (f.type === 'miasma') {
         f.x += (f.vx || 0) * dt;
@@ -6243,11 +7169,23 @@
         h.delay -= dt;
         if (h.delay <= 0) {
           h.life = 0.5;
-          explodeAt(h.x, h.y, h.r, h.damage, h.color, { shake: 5 });
-          spawnParticles(h.x, h.y, '#2a0f0b', 26, 110, 4, 0.7, { drag: 2.6 });
-          if (dist(h.x, h.y, p.x, p.y) < h.r + p.r) hurtPlayer(h.damage, h.x, h.y);
-          if (h.field) {
-            game.fields.push({ type: 'fire', x: h.x, y: h.y, r: h.r * 0.9, life: h.field, maxLife: h.field, damage: 6, tick: 0.5, color: '#e38b58' });
+          if (h.shape === 'line') {
+            const hit = p && distToSegment(p.x, p.y, h.x1, h.y1, h.x2, h.y2) < h.w / 2 + p.r;
+            const mx = (h.x1 + h.x2) / 2;
+            const my = (h.y1 + h.y2) / 2;
+            const len = Math.hypot(h.x2 - h.x1, h.y2 - h.y1);
+            addEffect('ring', { x: mx, y: my, r0: 4, r1: len * 0.5, color: h.color, life: 0.35, width: 2 });
+            spawnParticles(mx, my, h.color, 20, 95, 3, 0.6, { drag: 2.2 });
+            if (hit) hurtPlayer(h.damage, mx, my);
+            screenShake(4);
+          } else {
+            explodeAt(h.x, h.y, h.r, h.damage, h.color, { shake: 5 });
+            spawnParticles(h.x, h.y, h.kind === 'rock' ? '#6a5440' : '#2a0f0b', 26, 110, 4, 0.7, { drag: 2.6 });
+            if (dist(h.x, h.y, p.x, p.y) < h.r + p.r) hurtPlayer(h.damage, h.x, h.y);
+            if (h.field) {
+              game.fields.push({ type: 'fire', x: h.x, y: h.y, r: h.r * 0.9, life: h.field, maxLife: h.field, damage: 6, tick: 0.5, color: '#e38b58' });
+            }
+            if (h.rubble) spawnRubble(h.x, h.y, h.rubble);
           }
           game.hitstop = Math.max(game.hitstop, 0.03);
         }
@@ -6256,6 +7194,185 @@
       }
     }
     game.hazards = game.hazards.filter((h) => h.life > 0);
+  }
+
+  function distToSegment(px, py, x1, y1, x2, y2) {
+    const dx = x2 - x1;
+    const dy = y2 - y1;
+    const len2 = dx * dx + dy * dy;
+    if (len2 <= 0.0001) return Math.hypot(px - x1, py - y1);
+    const t = clamp(((px - x1) * dx + (py - y1) * dy) / len2, 0, 1);
+    return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+  }
+
+  // 碎石：静置时阻断走位，山怒后变成滚动场地危险。
+  function spawnRubble(x, y, spec) {
+    const r = spec.r || 16;
+    const life = spec.life || 4;
+    const rubble = {
+      x, y, r, life, maxLife: life,
+      rolling: !!spec.rolling,
+      vx: 0, vy: 0, hitCd: 0,
+      seed: rand(0, TAU),
+      spin: rand(-1, 1)
+    };
+    if (rubble.rolling) {
+      const a = rand(0, TAU);
+      const speed = spec.speed || 24;
+      rubble.vx = Math.cos(a) * speed;
+      rubble.vy = Math.sin(a) * speed;
+    }
+    game.rubble.push(rubble);
+    addEffect('ring', { x, y, r0: 2, r1: r + 8, color: '#c9a06a', life: 0.35, width: 1.4 });
+  }
+
+  function updateRubble(dt) {
+    const p = game.player;
+    for (const r of game.rubble) {
+      r.life -= dt;
+      r.hitCd = Math.max(0, (r.hitCd || 0) - dt);
+      if (r.rolling) {
+        r.x += r.vx * dt;
+        r.y += r.vy * dt;
+        r.spin += dt * 2;
+        if (r.x < ARENA.l + r.r) { r.x = ARENA.l + r.r; r.vx = Math.abs(r.vx); }
+        if (r.x > ARENA.r - r.r) { r.x = ARENA.r - r.r; r.vx = -Math.abs(r.vx); }
+        if (r.y < ARENA.t + r.r) { r.y = ARENA.t + r.r; r.vy = Math.abs(r.vy); }
+        if (r.y > ARENA.b - r.r) { r.y = ARENA.b - r.r; r.vy = -Math.abs(r.vy); }
+      }
+      if (!p || p.hp <= 0) continue;
+      let dx = p.x - r.x;
+      let dy = p.y - r.y;
+      let d = Math.hypot(dx, dy);
+      if (d < 0.001) { dx = 1; dy = 0; d = 1; }
+      const min = r.r + p.r * 0.7;
+      if (d < min) {
+        const push = (min - d) / d;
+        p.x = clamp(p.x + dx * push, ARENA.l + 8, ARENA.r - 8);
+        p.y = clamp(p.y + dy * push, ARENA.t + 8, ARENA.b - 6);
+        if (r.rolling && r.hitCd <= 0) {
+          r.hitCd = 0.8;
+          if (p.invuln <= 0 && p.dashTime <= 0) hurtPlayer(5, r.x, r.y);
+        }
+      }
+    }
+    game.rubble = game.rubble.filter((r) => r.life > 0);
+  }
+
+  // 两角之间的最短夹角，用于剑阵缝隙判定。
+  function angleGap(a, b) {
+    let d = (a - b) % TAU;
+    if (d > Math.PI) d -= TAU;
+    if (d < -Math.PI) d += TAU;
+    return Math.abs(d);
+  }
+
+  // 剑阵：落剑后剑环向内收拢；剑环上有两道随旋转移动的缝隙。
+  function updateSwordRings(dt) {
+    const p = game.player;
+    for (const ring of game.swordRings) {
+      if (ring.delay > 0) {
+        ring.delay -= dt;
+        if (ring.delay <= 0) {
+          ring.slam = 0.24;
+          ring.tick = 0;
+          screenShake(4);
+          for (let i = 0; i < ring.swords; i++) {
+            const a = ring.rot + (i / ring.swords) * TAU;
+            spawnParticles(ring.x + Math.cos(a) * ring.r, ring.y + Math.sin(a) * ring.r,
+              ring.color, 2, 40, 1.6, 0.35, { glow: true, drag: 2 });
+          }
+        }
+        continue;
+      }
+      ring.life -= dt;
+      ring.slam = Math.max(0, (ring.slam || 0) - dt);
+      ring.tick = Math.max(0, (ring.tick || 0) - dt);
+      ring.rot += ring.spin * dt;
+      const k = clamp(1 - ring.life / ring.maxLife, 0, 1);
+      ring.r = ring.fromR + (ring.toR - ring.fromR) * k;
+      if (!p || p.hp <= 0) continue;
+      const dx = p.x - ring.x;
+      const dy = p.y - ring.y;
+      const d = Math.hypot(dx, dy);
+      const a = Math.atan2(dy, dx);
+      const inGap = angleGap(a, ring.rot) < ring.gapHalf ||
+        angleGap(a, ring.rot + Math.PI) < ring.gapHalf;
+      if (!inGap && Math.abs(d - ring.r) < ring.w / 2 + p.r * 0.8 && ring.tick <= 0) {
+        ring.tick = 0.7;
+        hurtPlayer(ring.damage, ring.x + Math.cos(a) * d, ring.y + Math.sin(a) * d);
+      }
+    }
+    game.swordRings = game.swordRings.filter((r) => r.delay > 0 || r.life > 0);
+  }
+
+  // 地火走廊与丹炉爆发：预警结束后持续灼烧非安全区域。
+  function updateFireZones(dt) {
+    const p = game.player;
+    const corridor = game.fireCorridor;
+    if (corridor) {
+      if (corridor.delay > 0) {
+        corridor.delay -= dt;
+        if (corridor.delay <= 0) screenShake(3);
+      } else {
+        corridor.life -= dt;
+        corridor.t += dt;
+        const k = clamp(corridor.t / corridor.sweep, 0, 1);
+        corridor.offset = corridor.from + (corridor.to - corridor.from) * k;
+        corridor.tickT = Math.max(0, corridor.tickT - dt);
+        if (corridor.tickT <= 0 && p && p.hp > 0) {
+          const nx = -Math.sin(corridor.angle);
+          const ny = Math.cos(corridor.angle);
+          const lateral = (p.x - corridor.x) * nx + (p.y - corridor.y) * ny;
+          if (Math.abs(lateral - corridor.offset) > corridor.width / 2 + p.r * 0.3) {
+            corridor.tickT = 0.55;
+            hurtPlayer(corridor.damage, p.x, p.y);
+          }
+        }
+        if (corridor.life <= 0) game.fireCorridor = null;
+      }
+    }
+    const furnace = game.furnaceZone;
+    if (furnace) {
+      if (furnace.delay > 0) {
+        furnace.delay -= dt;
+      } else {
+        furnace.life -= dt;
+        furnace.t += dt;
+        const k = clamp(furnace.t / furnace.shrink, 0, 1);
+        furnace.r = lerp(furnace.fromR, furnace.toR, 1 - Math.pow(1 - k, 2));
+        furnace.tickT = Math.max(0, furnace.tickT - dt);
+        if (furnace.tickT <= 0 && p && p.hp > 0) {
+          if (dist(p.x, p.y, furnace.x, furnace.y) > furnace.r + p.r * 0.3) {
+            furnace.tickT = 0.5;
+            hurtPlayer(furnace.damage, p.x, p.y);
+          }
+        }
+        if (furnace.life <= 0) game.furnaceZone = null;
+      }
+    }
+  }
+
+  // 安全区收缩：预警结束后安全圈按曲线收紧，圈外持续施压。
+  function updateArenaZone(dt) {
+    const z = game.arenaZone;
+    if (!z) return;
+    if (z.delay > 0) {
+      z.delay -= dt;
+      return;
+    }
+    z.t += dt;
+    const k = clamp(z.t / z.shrink, 0, 1);
+    z.r = lerp(z.fromR, z.toR, 1 - Math.pow(1 - k, 2));
+    const p = game.player;
+    if (!p || p.hp <= 0) return;
+    z.tickT = Math.max(0, z.tickT - dt);
+    if (z.tickT <= 0 && z.damage > 0) {
+      if (dist(p.x, p.y, z.x, z.y) > z.r + p.r * 0.35) {
+        z.tickT = z.tick;
+        hurtPlayer(z.damage, z.x, z.y);
+      }
+    }
   }
 
   function updateParticles(dt) {
@@ -6499,10 +7616,812 @@
     ctx.restore();
   }
 
+  function drawInklingMob(e, t, flash, c, accent) {
+    // horns
+    ctx.fillStyle = flash ? '#fff' : '#26332d';
+    ctx.fillRect(-5, -11, 2, 4);
+    ctx.fillRect(3, -11, 2, 4);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-5, -12, 1, 1);
+    ctx.fillRect(4, -12, 1, 1);
+    // body blob
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 7, 8, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillRect(-6, 1, 12, 4);
+    ctx.fillStyle = flash ? '#fff' : '#1e2d27';
+    ctx.fillRect(-6, -4, 2, 3);
+    ctx.fillRect(4, -4, 2, 3);
+    // ink drips
+    ctx.fillStyle = flash ? '#fff' : '#060b09';
+    ctx.fillRect(-4, 4, 2, 2 + (e.phase > 3 ? 1 : 0));
+    ctx.fillRect(2, 5, 1, 2);
+    // eyes
+    ctx.fillStyle = flash ? '#5f201a' : '#f0a06e';
+    ctx.fillRect(-3.4, -5, 1.8, 1.4);
+    ctx.fillRect(1.6, -5, 1.8, 1.4);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2.7, -4.8, 0.8, 0.7);
+    ctx.fillRect(2.1, -4.8, 0.8, 0.7);
+    // little arms
+    ctx.fillStyle = c;
+    ctx.fillRect(-8, -2, 2, 4);
+    ctx.fillRect(6, -2, 2, 4);
+  }
+
+  function drawSwiftMob(e, t, flash, c, accent) {
+    // tail
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-12, -3);
+    ctx.quadraticCurveTo(-17, -8, -10, -7);
+    ctx.lineTo(-5, -4);
+    ctx.fill();
+    // body
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 8, 4, -0.18, 0, TAU);
+    ctx.fill();
+    // head
+    ctx.beginPath();
+    ctx.arc(7, -6, 4, 0, TAU);
+    ctx.fill();
+    // ears
+    ctx.fillStyle = accent;
+    ctx.fillRect(5, -12, 1.5, 4);
+    ctx.fillRect(8.5, -12, 1.5, 4);
+    // wind trail
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor('#8fd7b8', 0.22);
+    ctx.fillRect(-19, -3, 8, 1);
+    ctx.fillRect(-16, 0, 5, 1);
+    // eye
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = '#e5d59e';
+    ctx.fillRect(8, -7, 1.4, 1.2);
+    // legs
+    ctx.fillStyle = c;
+    ctx.fillRect(-4, 0, 2, 4);
+    ctx.fillRect(3, 0, 2, 4);
+  }
+
+  function drawPaperMob(e, t, flash, c, accent) {
+    // arms
+    ctx.strokeStyle = flash ? '#fff' : '#8d7e63';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-4, -5);
+    ctx.lineTo(-8, -1 + Math.sin(t * 5 + e.phase));
+    ctx.moveTo(4, -5);
+    ctx.lineTo(8, -1 - Math.sin(t * 5 + e.phase));
+    ctx.stroke();
+    // paper body
+    ctx.save();
+    ctx.rotate(Math.sin(t * 2 + e.phase) * 0.08);
+    ctx.fillStyle = c;
+    ctx.fillRect(-5, -12, 10, 14);
+    ctx.fillStyle = flash ? '#f8e4d4' : '#c7b693';
+    ctx.fillRect(-5, -12, 1, 14);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2, -9, 4, 1);
+    ctx.fillRect(-1, -7, 2, 5);
+    ctx.fillRect(-2.5, -2, 5, 1);
+    ctx.fillStyle = '#2a2017';
+    ctx.fillRect(-2, -11, 1, 1);
+    ctx.fillRect(1, -11, 1, 1);
+    ctx.restore();
+    // tassels
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2, 2, 1, 4);
+    ctx.fillRect(2, 2, 1, 4);
+    // halo
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(216, 201, 168, .06)';
+    ctx.beginPath();
+    ctx.arc(0, -6, 12, 0, TAU);
+    ctx.fill();
+  }
+
+  function drawStoneMob(e, t, flash, c, accent) {
+    // arms
+    ctx.fillStyle = flash ? '#fff' : '#3b4842';
+    ctx.fillRect(-13, -4, 5, 10);
+    ctx.fillRect(8, -4, 5, 10);
+    // body
+    ctx.fillStyle = c;
+    ctx.fillRect(-9, -9, 18, 17);
+    ctx.fillStyle = flash ? '#fff' : '#596a61';
+    ctx.fillRect(-8, -9, 6, 4);
+    ctx.fillRect(1, -6, 7, 3);
+    ctx.fillStyle = flash ? '#fff' : '#33423c';
+    ctx.fillRect(-9, 5, 18, 3);
+    // cracks
+    ctx.fillStyle = '#22302b';
+    ctx.fillRect(-3, -9, 1, 5);
+    ctx.fillRect(-2, -5, 5, 1);
+    ctx.fillRect(4, 1, 1, 4);
+    // moss
+    ctx.fillStyle = flash ? '#fff' : '#70875f';
+    ctx.fillRect(-7, -10, 3, 1);
+    ctx.fillRect(-6, -11, 1, 1);
+    ctx.fillRect(4, -7, 2, 1);
+    ctx.fillRect(-10, 3, 2, 1);
+    // eyes
+    ctx.fillStyle = flash ? '#6b4a2a' : '#e3b66f';
+    ctx.fillRect(-4, -4, 2, 2);
+    ctx.fillRect(3, -4, 2, 2);
+    ctx.fillStyle = '#2d1a0d';
+    ctx.fillRect(-3.4, -3.5, 1, 1);
+    ctx.fillRect(3.6, -3.5, 1, 1);
+  }
+
+  function drawMonkMob(e, t, flash, c, accent) {
+    ctx.fillStyle = flash ? '#fff' : '#5a4327';
+    ctx.fillRect(-6, 2, 4, 7);
+    ctx.fillRect(2, 2, 4, 7);
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-8, -8);
+    ctx.lineTo(8, -8);
+    ctx.lineTo(11, 6);
+    ctx.lineTo(-11, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#7a5f33';
+    ctx.fillRect(-8, -3, 16, 2);
+    ctx.fillStyle = flash ? '#fff' : '#d8c6a1';
+    ctx.beginPath();
+    ctx.arc(0, -13, 6, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#2a2017';
+    ctx.fillRect(-3, -14, 1.5, 1.5);
+    ctx.fillRect(1.5, -14, 1.5, 1.5);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(0, -6, 7, 0.15 * Math.PI, 0.85 * Math.PI);
+    ctx.stroke();
+    for (let i = 0; i < 5; i++) {
+      const a = 0.2 * Math.PI + i * 0.15 * Math.PI;
+      ctx.fillStyle = accent;
+      ctx.fillRect(Math.cos(a) * 7 - 0.7, -6 + Math.sin(a) * 7 - 0.7, 1.4, 1.4);
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(241, 213, 155, .25)';
+    ctx.beginPath();
+    ctx.arc(0, -14, 10, 0, TAU);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawScrollMob(e, t, flash, c, accent) {
+    ctx.save();
+    ctx.rotate(Math.sin(t * 2 + e.phase) * 0.15);
+    ctx.fillStyle = c;
+    ctx.fillRect(-6, -12, 12, 16);
+    ctx.fillStyle = flash ? '#fff' : '#efe3c6';
+    ctx.fillRect(-6, -12, 1.5, 16);
+    ctx.fillRect(4.5, -12, 1.5, 16);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-8, -13, 16, 2);
+    ctx.fillRect(-8, 4, 16, 2);
+    ctx.fillStyle = flash ? '#fff' : '#8a6f3e';
+    ctx.fillRect(-2, -8, 4, 1);
+    ctx.fillRect(-1, -5, 2, 4);
+    ctx.fillRect(-3, -1, 6, 1);
+    ctx.restore();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(241, 213, 155, .07)';
+    ctx.beginPath();
+    ctx.arc(0, -4, 14, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawCenserMob(e, t, flash, c, accent) {
+    ctx.fillStyle = flash ? '#fff' : '#3f4a42';
+    ctx.fillRect(-9, 6, 4, 4);
+    ctx.fillRect(5, 6, 4, 4);
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 11, 9, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#7a8a7a';
+    ctx.fillRect(-11, -6, 22, 3);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-4, -9, 8, 4);
+    ctx.fillStyle = '#ffcf8a';
+    ctx.fillRect(-2, -8, 4, 2);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-11, -1, 3, -1, 1.2);
+    ctx.arc(11, -1, 3, 1.9, 4.3);
+    ctx.stroke();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(227, 139, 88, .18)';
+    for (let i = 0; i < 3; i++) {
+      const yy = -12 - ((t * 12 + i * 7) % 18);
+      ctx.fillRect(-2 + i * 2, yy, 2, 3);
+    }
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawLanternMob(e, t, flash, c, accent) {
+    ctx.globalCompositeOperation = 'lighter';
+    const glow = ctx.createRadialGradient(0, -4, 1, 0, -4, 16);
+    glow.addColorStop(0, 'rgba(127, 224, 176, .28)');
+    glow.addColorStop(1, 'rgba(127, 224, 176, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-18, -20, 36, 34);
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.strokeStyle = flash ? '#fff' : '#3a5a4a';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-4, -11, 8, 12);
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.ellipse(0, -5, 2.5, 4, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = '#eafff4';
+    ctx.fillRect(-0.8, -6, 1.6, 2.4);
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(0, -15);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.fillRect(-0.5, 1, 1, 4);
+  }
+
+  function drawDrownedMob(e, t, flash, c, accent) {
+    if (e.type === 'wisp') {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(168, 212, 232, .18)';
+      ctx.beginPath();
+      ctx.arc(0, -4, 9, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = accent;
+      ctx.beginPath();
+      ctx.ellipse(0, -4, 4, 6, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#eefaff';
+      ctx.fillRect(-1, -6, 2, 3);
+      ctx.globalCompositeOperation = 'source-over';
+      return;
+    }
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, -3, 9, 11, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#3c5560';
+    ctx.fillRect(-8, 3, 16, 4);
+    ctx.fillStyle = flash ? '#fff' : '#25343a';
+    ctx.beginPath();
+    ctx.arc(0, -8, 8, Math.PI, TAU);
+    ctx.fill();
+    ctx.fillRect(-9, -8, 2, 8);
+    ctx.fillRect(7, -8, 2, 8);
+    ctx.fillStyle = '#d9f2ff';
+    ctx.fillRect(-4, -4, 2, 2);
+    ctx.fillRect(2, -4, 2, 2);
+    ctx.strokeStyle = c;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(-8, -1);
+    ctx.lineTo(-13, 4 + Math.sin(t * 3 + e.phase));
+    ctx.moveTo(8, -1);
+    ctx.lineTo(13, 4 - Math.sin(t * 3 + e.phase));
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(168, 212, 232, .35)';
+    ctx.fillRect(-2, -14, 1.5, 1.5);
+    ctx.fillRect(2, -17, 1, 1);
+  }
+
+  function drawCourierMob(e, t, flash, c, accent) {
+    ctx.fillStyle = flash ? '#fff' : '#2a2233';
+    ctx.fillRect(-7, -20, 14, 3);
+    ctx.fillRect(-4, -26, 8, 7);
+    ctx.fillStyle = flash ? '#fff' : '#d8c6a1';
+    ctx.fillRect(-5, -16, 10, 7);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-3, -14, 2, 1.5);
+    ctx.fillRect(1, -14, 2, 1.5);
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-8, -9);
+    ctx.lineTo(8, -9);
+    ctx.lineTo(11, 7);
+    ctx.lineTo(-11, 7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.fillRect(-1, -9, 2, 16);
+    ctx.strokeStyle = flash ? '#fff' : '#8a7a5a';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath();
+      ctx.arc(-12 + i * 2, -6 + i * 4, 2, 0, TAU);
+      ctx.stroke();
+    }
+  }
+
+  function drawShadowMob(e, t, flash, c, accent) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = 'rgba(183, 155, 233, .08)';
+    ctx.beginPath();
+    ctx.arc(0, -6, 15, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, -4, 8, 11, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#35294a';
+    ctx.fillRect(-8, 2, 16, 5);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-4, -6, 2, 2);
+    ctx.fillRect(2, -6, 2, 2);
+    ctx.strokeStyle = 'rgba(183, 155, 233, .5)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(9, -2);
+    ctx.lineTo(16, 4);
+    ctx.stroke();
+  }
+
+  function drawSwordSpiritMob(e, t, flash, c, accent) {
+    // 灵火尾
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(accent, 0.2);
+    ctx.beginPath();
+    ctx.moveTo(-3, 6);
+    ctx.quadraticCurveTo(-8 + Math.sin(t * 6 + e.phase) * 2, 14, -2, 20);
+    ctx.quadraticCurveTo(2, 14, 3, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // 断剑
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(3.2, -6);
+    ctx.lineTo(2.2, 4);
+    ctx.lineTo(-2.2, 4);
+    ctx.lineTo(-3.2, -6);
+    ctx.closePath();
+    ctx.fill();
+    // 剑脊
+    ctx.fillStyle = flash ? '#fff' : '#5b8ea3';
+    ctx.fillRect(-0.8, -13, 1.6, 15);
+    // 断口
+    ctx.fillStyle = flash ? '#fff' : '#0d1a20';
+    ctx.beginPath();
+    ctx.moveTo(3.2, -6);
+    ctx.lineTo(1.1, -4);
+    ctx.lineTo(3.2, -2);
+    ctx.closePath();
+    ctx.fill();
+    // 护手
+    ctx.fillStyle = accent;
+    ctx.fillRect(-6, 3, 12, 1.8);
+    // 灵眼
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2.2, -8, 1.4, 1.4);
+    ctx.fillRect(0.8, -8, 1.4, 1.4);
+    // 飘带
+    ctx.strokeStyle = alphaColor(accent, 0.55);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-5, 4);
+    ctx.lineTo(-9, 9 + Math.sin(t * 4 + e.phase) * 2);
+    ctx.moveTo(5, 4);
+    ctx.lineTo(9, 9 - Math.sin(t * 4 + e.phase) * 2);
+    ctx.stroke();
+  }
+
+  function drawSwordPuppetMob(e, t, flash, c, accent) {
+    // 腿
+    ctx.fillStyle = flash ? '#fff' : '#2b3640';
+    ctx.fillRect(-6, 6, 4, 6);
+    ctx.fillRect(3, 6, 4, 6);
+    // 躯干重甲
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-8, -8);
+    ctx.lineTo(8, -8);
+    ctx.lineTo(10, 7);
+    ctx.lineTo(-10, 7);
+    ctx.closePath();
+    ctx.fill();
+    // 肩甲
+    ctx.fillStyle = flash ? '#fff' : '#4e5f6c';
+    ctx.fillRect(-12, -8, 5, 5);
+    ctx.fillRect(7, -8, 5, 5);
+    // 头盔
+    ctx.fillStyle = flash ? '#fff' : '#2f3d48';
+    ctx.fillRect(-5, -16, 10, 8);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-3, -13, 2, 1.5);
+    ctx.fillRect(1, -13, 2, 1.5);
+    // 残剑
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(9, 2);
+    ctx.lineTo(14, -9);
+    ctx.stroke();
+    // 残缺剑盾
+    ctx.fillStyle = flash ? '#fff' : '#24313a';
+    ctx.beginPath();
+    ctx.moveTo(-16, -6);
+    ctx.lineTo(-9, -9);
+    ctx.lineTo(-7, 4);
+    ctx.lineTo(-13, 8);
+    ctx.lineTo(-16, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 盾上缺口
+    ctx.fillStyle = flash ? '#fff' : '#0b1115';
+    ctx.beginPath();
+    ctx.moveTo(-14, 0);
+    ctx.lineTo(-10, 1);
+    ctx.lineTo(-13, 4);
+    ctx.closePath();
+    ctx.fill();
+    // 符文
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2, -2, 4, 1);
+  }
+
+  function drawForgeSlaveMob(e, t, flash, c, accent) {
+    // 腿
+    ctx.fillStyle = flash ? '#fff' : '#332c26';
+    ctx.fillRect(-8, 8, 5, 5);
+    ctx.fillRect(3, 8, 5, 5);
+    // 宽躯干
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-10, -8);
+    ctx.lineTo(10, -8);
+    ctx.lineTo(12, 8);
+    ctx.lineTo(-12, 8);
+    ctx.closePath();
+    ctx.fill();
+    // 宽肩
+    ctx.fillStyle = flash ? '#fff' : '#5a4a3c';
+    ctx.fillRect(-16, -8, 7, 6);
+    ctx.fillRect(9, -8, 7, 6);
+    // 头
+    ctx.fillStyle = flash ? '#fff' : '#4a3a2c';
+    ctx.fillRect(-5, -17, 10, 8);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-3, -14, 1.6, 1.6);
+    ctx.fillRect(1.4, -14, 1.6, 1.6);
+    // 铁锤
+    ctx.fillStyle = flash ? '#fff' : '#2a211a';
+    ctx.fillRect(11, -18, 3, 24);
+    ctx.fillStyle = flash ? '#fff' : '#6b5a4a';
+    ctx.fillRect(7, -24, 11, 8);
+    ctx.fillStyle = accent;
+    ctx.fillRect(10, -22, 5, 1.5);
+    // 炉火裂纹
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(accent, 0.5);
+    ctx.fillRect(-6, 0, 1, 4);
+    ctx.fillRect(3, -3, 1, 5);
+    ctx.fillRect(-1, 4, 4, 1);
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  function drawTombGuardMob(e, t, flash, c, accent) {
+    // 长戟
+    ctx.strokeStyle = flash ? '#fff' : '#6d7f8c';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(11, 12);
+    ctx.lineTo(11, -20);
+    ctx.stroke();
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.moveTo(11, -24);
+    ctx.lineTo(15, -18);
+    ctx.lineTo(11, -16);
+    ctx.lineTo(7, -18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.save();
+    // 冲锋前倾
+    ctx.rotate(e.windT > 0 ? -0.12 : 0);
+    // 腿
+    ctx.fillStyle = flash ? '#fff' : '#2a333b';
+    ctx.fillRect(-7, 7, 4, 6);
+    ctx.fillRect(2, 7, 4, 6);
+    // 重甲
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-8, -9);
+    ctx.lineTo(8, -9);
+    ctx.lineTo(9, 8);
+    ctx.lineTo(-9, 8);
+    ctx.closePath();
+    ctx.fill();
+    // 肩甲
+    ctx.fillStyle = flash ? '#fff' : '#46545f';
+    ctx.fillRect(-12, -9, 5, 5);
+    ctx.fillRect(7, -9, 5, 5);
+    // 头盔
+    ctx.fillStyle = flash ? '#fff' : '#2f3b45';
+    ctx.fillRect(-5, -17, 10, 8);
+    // 盔缨
+    ctx.fillStyle = accent;
+    ctx.fillRect(-1, -21, 2, 5);
+    ctx.fillRect(-3, -13, 1.5, 1.5);
+    ctx.fillRect(1.5, -13, 1.5, 1.5);
+    // 护心镜
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2, -3, 4, 4);
+    ctx.restore();
+  }
+
+  function drawDanPuppetMob(e, t, flash, c, accent) {
+    // 小腿
+    ctx.fillStyle = flash ? '#fff' : '#3b231d';
+    ctx.fillRect(-7, 7, 4, 5);
+    ctx.fillRect(3, 7, 4, 5);
+    // 丹炉外壳
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, -1, 11, 9, 0, 0, TAU);
+    ctx.fill();
+    // 炉盖
+    ctx.fillStyle = flash ? '#fff' : '#4e2c24';
+    ctx.fillRect(-9, -11, 18, 3);
+    ctx.fillStyle = accent;
+    ctx.fillRect(-3, -15, 6, 4);
+    // 裂纹
+    ctx.strokeStyle = flash ? '#fff' : '#2a1612';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(-6, -6);
+    ctx.lineTo(-2, 0);
+    ctx.lineTo(-4, 6);
+    ctx.moveTo(5, -7);
+    ctx.lineTo(2, -2);
+    ctx.lineTo(4, 3);
+    ctx.stroke();
+    // 内部火光
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(accent, 0.65);
+    ctx.fillRect(-2, -6, 2, 10);
+    ctx.fillRect(2, -2, 2, 6);
+    ctx.globalCompositeOperation = 'source-over';
+    // 炉耳
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(-11, 0, 3, -1.2, 1.2);
+    ctx.arc(11, 0, 3, 1.9, 4.3);
+    ctx.stroke();
+    // 眼
+    ctx.fillStyle = accent;
+    ctx.fillRect(-4, -4, 1.6, 1.6);
+    ctx.fillRect(2.4, -4, 1.6, 1.6);
+  }
+
+  function drawFireLizardMob(e, t, flash, c, accent) {
+    // 尾焰
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(accent, 0.35);
+    ctx.beginPath();
+    ctx.moveTo(-10, -2);
+    ctx.quadraticCurveTo(-18, -6 + Math.sin(t * 5 + e.phase) * 2, -16, 3);
+    ctx.quadraticCurveTo(-13, 0, -10, 2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // 低伏身体
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 11, 5, 0.06, 0, TAU);
+    ctx.fill();
+    // 头
+    ctx.beginPath();
+    ctx.moveTo(8, -4);
+    ctx.lineTo(15, -2);
+    ctx.lineTo(15, 2);
+    ctx.lineTo(8, 3);
+    ctx.closePath();
+    ctx.fill();
+    // 四足
+    ctx.fillRect(-7, 4, 2, 5);
+    ctx.fillRect(-2, 5, 2, 4);
+    ctx.fillRect(4, 4, 2, 5);
+    ctx.fillRect(8, 5, 2, 4);
+    // 背脊火
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(accent, 0.8);
+    ctx.fillRect(-6, -7, 2, 3);
+    ctx.fillRect(-1, -8, 2, 4);
+    ctx.fillRect(4, -7, 2, 3);
+    ctx.globalCompositeOperation = 'source-over';
+    // 眼
+    ctx.fillStyle = accent;
+    ctx.fillRect(11, -3, 1.6, 1.4);
+  }
+
+  function drawRedMistMob(e, t, flash, c, accent) {
+    // 火羽扇
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 5; i++) {
+      const a = -Math.PI * 0.9 + i * (Math.PI * 0.8 / 4) + Math.sin(t * 1.5 + e.phase) * 0.03;
+      ctx.save();
+      ctx.rotate(a + Math.PI / 2);
+      ctx.fillStyle = alphaColor(accent, 0.16 + i * 0.03);
+      ctx.beginPath();
+      ctx.moveTo(0, -10);
+      ctx.lineTo(3, 2);
+      ctx.lineTo(-3, 2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'source-over';
+    // 飘带
+    ctx.fillStyle = alphaColor(c, 0.7);
+    ctx.beginPath();
+    ctx.moveTo(-9, 0);
+    ctx.quadraticCurveTo(-16, 6 + Math.sin(t * 3 + e.phase) * 2, -10, 12);
+    ctx.quadraticCurveTo(-5, 7, -3, 3);
+    ctx.closePath();
+    ctx.fill();
+    // 身体
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-6, -8);
+    ctx.lineTo(6, -8);
+    ctx.lineTo(8, 8);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    // 面具
+    ctx.fillStyle = flash ? '#fff' : '#f2ded0';
+    ctx.beginPath();
+    ctx.ellipse(0, -11, 5, 4.5, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = accent;
+    ctx.fillRect(-2.6, -12, 1.4, 1.4);
+    ctx.fillRect(1.2, -12, 1.4, 1.4);
+    // 腰带
+    ctx.fillStyle = accent;
+    ctx.fillRect(-8, -1, 16, 1.5);
+  }
+
+  function drawAlchemyBoyMob(e, t, flash, c, accent) {
+    // 腿
+    ctx.fillStyle = flash ? '#fff' : '#3a2c1c';
+    ctx.fillRect(-5, 7, 3, 5);
+    ctx.fillRect(2, 7, 3, 5);
+    // 小体型道袍
+    ctx.fillStyle = c;
+    ctx.beginPath();
+    ctx.moveTo(-6, -7);
+    ctx.lineTo(6, -7);
+    ctx.lineTo(8, 8);
+    ctx.lineTo(-8, 8);
+    ctx.closePath();
+    ctx.fill();
+    // 腰带
+    ctx.fillStyle = accent;
+    ctx.fillRect(-6, -1, 12, 1.5);
+    // 头
+    ctx.fillStyle = flash ? '#fff' : '#e0cfa8';
+    ctx.beginPath();
+    ctx.arc(0, -13, 5, 0, TAU);
+    ctx.fill();
+    // 发髻
+    ctx.fillStyle = flash ? '#fff' : '#2a2017';
+    ctx.fillRect(-5, -19, 10, 3);
+    ctx.fillRect(-1, -22, 2, 3);
+    // 眼
+    ctx.fillStyle = '#2a2017';
+    ctx.fillRect(-2.2, -14, 1.2, 1.2);
+    ctx.fillRect(1, -14, 1.2, 1.2);
+    // 葫芦
+    ctx.fillStyle = flash ? '#fff' : '#8a5a32';
+    ctx.beginPath();
+    ctx.arc(-11, 2, 3, 0, TAU);
+    ctx.arc(-11, -2, 2, 0, TAU);
+    ctx.fill();
+    // 丹火
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(accent, 0.7);
+    ctx.beginPath();
+    ctx.arc(-11, -6, 2, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = alphaColor(accent, 0.18);
+    ctx.beginPath();
+    ctx.arc(-11, -6, 7, 0, TAU);
+    ctx.fill();
+    ctx.globalCompositeOperation = 'source-over';
+    // 药丸
+    ctx.fillStyle = accent;
+    ctx.fillRect(6, -1, 2, 2);
+  }
+
+  function drawFallbackEnemy(e, t, flash, c, accent) {
+    const r = Math.max(6, e.r || 10);
+    ctx.fillStyle = flash ? '#fff' : (c || '#141d1a');
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.36 + Math.sin(t * 3 + (e.phase || 0)) * 0.8, r * 0.82, r, 0, 0, TAU);
+    ctx.fill();
+    ctx.fillStyle = flash ? '#fff' : '#0a100e';
+    ctx.fillRect(-r * 0.62, -r * 0.2, r * 1.24, 1.6);
+    ctx.fillStyle = accent || '#d8c6a1';
+    const eye = Math.max(1.4, r * 0.13);
+    ctx.fillRect(-r * 0.4, -r * 0.62, eye, eye);
+    ctx.fillRect(r * 0.18, -r * 0.62, eye, eye);
+  }
+
+  const ENEMY_RENDERERS = {
+    inkling: drawInklingMob,
+    swift: drawSwiftMob,
+    paper: drawPaperMob,
+    stone: drawStoneMob,
+    monk: drawMonkMob,
+    scroll: drawScrollMob,
+    censer: drawCenserMob,
+    lantern: drawLanternMob,
+    drowned: drawDrownedMob,
+    wisp: drawDrownedMob,
+    courier: drawCourierMob,
+    shadow: drawShadowMob,
+    swordSpirit: drawSwordSpiritMob,
+    swordPuppet: drawSwordPuppetMob,
+    forgeSlave: drawForgeSlaveMob,
+    tombGuard: drawTombGuardMob,
+    danPuppet: drawDanPuppetMob,
+    fireLizard: drawFireLizardMob,
+    redMist: drawRedMistMob,
+    alchemyBoy: drawAlchemyBoyMob
+  };
+
+  const BOSS_RENDERERS = {
+    boss: drawBoss,
+    boss2: drawBoss,
+    boss3: drawBoss,
+    boss4: drawBoss,
+    boss5: drawBoss
+  };
+
+  function rendererFor(type) {
+    return ENEMY_RENDERERS[type] || BOSS_RENDERERS[type] || null;
+  }
+
+  function rendererCoverage() {
+    const registered = [];
+    const missing = [];
+    for (const type of Object.keys(ENEMY_TYPES)) {
+      if (rendererFor(type)) registered.push(type);
+      else missing.push(type);
+    }
+    return { registered, missing, fallback: true };
+  }
+
   function drawEnemy(e, t) {
     const flash = e.hitFlash > 0;
     const c = flash ? '#f6efe3' : e.color;
     const accent = flash ? '#ffffff' : e.accent;
+    if (e.mirror) {
+      // 镜像：半透明、无落地阴影，与本体的金色佛光形成对照。
+      ctx.save();
+      ctx.globalAlpha = 0.38 + Math.sin(t * 3 + e.phase) * 0.06;
+      BOSS_RENDERERS[e.artType || e.type](e, t, flash);
+      ctx.restore();
+      return;
+    }
     const bob = Math.sin(t * 4 + e.phase) * (e.type === 'paper' ? 2 : 0.8);
     const y = e.y + bob;
     if (e.elite) {
@@ -6517,7 +8436,7 @@
     }
     drawShadow(e.x, e.y + e.r * 0.72, e.r * 1.1, e.r * 0.45, 0.34);
 
-    if (e.type === 'boss') {
+    if (e.boss) {
       drawBoss(e, t, flash);
       return;
     }
@@ -6528,337 +8447,11 @@
       ctx.globalAlpha = 0.85;
     }
 
-    if (e.type === 'inkling') {
-      // horns
-      ctx.fillStyle = flash ? '#fff' : '#26332d';
-      ctx.fillRect(-5, -11, 2, 4);
-      ctx.fillRect(3, -11, 2, 4);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-5, -12, 1, 1);
-      ctx.fillRect(4, -12, 1, 1);
-      // body blob
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.ellipse(0, -3, 7, 8, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillRect(-6, 1, 12, 4);
-      ctx.fillStyle = flash ? '#fff' : '#1e2d27';
-      ctx.fillRect(-6, -4, 2, 3);
-      ctx.fillRect(4, -4, 2, 3);
-      // ink drips
-      ctx.fillStyle = flash ? '#fff' : '#060b09';
-      ctx.fillRect(-4, 4, 2, 2 + (e.phase > 3 ? 1 : 0));
-      ctx.fillRect(2, 5, 1, 2);
-      // eyes
-      ctx.fillStyle = flash ? '#5f201a' : '#f0a06e';
-      ctx.fillRect(-3.4, -5, 1.8, 1.4);
-      ctx.fillRect(1.6, -5, 1.8, 1.4);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-2.7, -4.8, 0.8, 0.7);
-      ctx.fillRect(2.1, -4.8, 0.8, 0.7);
-      // little arms
-      ctx.fillStyle = c;
-      ctx.fillRect(-8, -2, 2, 4);
-      ctx.fillRect(6, -2, 2, 4);
-    } else if (e.type === 'swift') {
-      // tail
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(-12, -3);
-      ctx.quadraticCurveTo(-17, -8, -10, -7);
-      ctx.lineTo(-5, -4);
-      ctx.fill();
-      // body
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.ellipse(0, -4, 8, 4, -0.18, 0, TAU);
-      ctx.fill();
-      // head
-      ctx.beginPath();
-      ctx.arc(7, -6, 4, 0, TAU);
-      ctx.fill();
-      // ears
-      ctx.fillStyle = accent;
-      ctx.fillRect(5, -12, 1.5, 4);
-      ctx.fillRect(8.5, -12, 1.5, 4);
-      // wind trail
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = alphaColor('#8fd7b8', 0.22);
-      ctx.fillRect(-19, -3, 8, 1);
-      ctx.fillRect(-16, 0, 5, 1);
-      // eye
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = '#e5d59e';
-      ctx.fillRect(8, -7, 1.4, 1.2);
-      // legs
-      ctx.fillStyle = c;
-      ctx.fillRect(-4, 0, 2, 4);
-      ctx.fillRect(3, 0, 2, 4);
-    } else if (e.type === 'paper') {
-      // arms
-      ctx.strokeStyle = flash ? '#fff' : '#8d7e63';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(-4, -5);
-      ctx.lineTo(-8, -1 + Math.sin(t * 5 + e.phase));
-      ctx.moveTo(4, -5);
-      ctx.lineTo(8, -1 - Math.sin(t * 5 + e.phase));
-      ctx.stroke();
-      // paper body
-      ctx.save();
-      ctx.rotate(Math.sin(t * 2 + e.phase) * 0.08);
-      ctx.fillStyle = c;
-      ctx.fillRect(-5, -12, 10, 14);
-      ctx.fillStyle = flash ? '#f8e4d4' : '#c7b693';
-      ctx.fillRect(-5, -12, 1, 14);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-2, -9, 4, 1);
-      ctx.fillRect(-1, -7, 2, 5);
-      ctx.fillRect(-2.5, -2, 5, 1);
-      ctx.fillStyle = '#2a2017';
-      ctx.fillRect(-2, -11, 1, 1);
-      ctx.fillRect(1, -11, 1, 1);
-      ctx.restore();
-      // tassels
-      ctx.fillStyle = accent;
-      ctx.fillRect(-2, 2, 1, 4);
-      ctx.fillRect(2, 2, 1, 4);
-      // halo
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(216, 201, 168, .06)';
-      ctx.beginPath();
-      ctx.arc(0, -6, 12, 0, TAU);
-      ctx.fill();
-    } else if (e.type === 'stone') {
-      // arms
-      ctx.fillStyle = flash ? '#fff' : '#3b4842';
-      ctx.fillRect(-13, -4, 5, 10);
-      ctx.fillRect(8, -4, 5, 10);
-      // body
-      ctx.fillStyle = c;
-      ctx.fillRect(-9, -9, 18, 17);
-      ctx.fillStyle = flash ? '#fff' : '#596a61';
-      ctx.fillRect(-8, -9, 6, 4);
-      ctx.fillRect(1, -6, 7, 3);
-      ctx.fillStyle = flash ? '#fff' : '#33423c';
-      ctx.fillRect(-9, 5, 18, 3);
-      // cracks
-      ctx.fillStyle = '#22302b';
-      ctx.fillRect(-3, -9, 1, 5);
-      ctx.fillRect(-2, -5, 5, 1);
-      ctx.fillRect(4, 1, 1, 4);
-      // moss
-      ctx.fillStyle = flash ? '#fff' : '#70875f';
-      ctx.fillRect(-7, -10, 3, 1);
-      ctx.fillRect(-6, -11, 1, 1);
-      ctx.fillRect(4, -7, 2, 1);
-      ctx.fillRect(-10, 3, 2, 1);
-      // eyes
-      ctx.fillStyle = flash ? '#6b4a2a' : '#e3b66f';
-      ctx.fillRect(-4, -4, 2, 2);
-      ctx.fillRect(3, -4, 2, 2);
-      ctx.fillStyle = '#2d1a0d';
-      ctx.fillRect(-3.4, -3.5, 1, 1);
-      ctx.fillRect(3.6, -3.5, 1, 1);
-    } else if (e.type === 'monk') {
-      ctx.fillStyle = flash ? '#fff' : '#5a4327';
-      ctx.fillRect(-6, 2, 4, 7);
-      ctx.fillRect(2, 2, 4, 7);
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(-8, -8);
-      ctx.lineTo(8, -8);
-      ctx.lineTo(11, 6);
-      ctx.lineTo(-11, 6);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = flash ? '#fff' : '#7a5f33';
-      ctx.fillRect(-8, -3, 16, 2);
-      ctx.fillStyle = flash ? '#fff' : '#d8c6a1';
-      ctx.beginPath();
-      ctx.arc(0, -13, 6, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#2a2017';
-      ctx.fillRect(-3, -14, 1.5, 1.5);
-      ctx.fillRect(1.5, -14, 1.5, 1.5);
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(0, -6, 7, 0.15 * Math.PI, 0.85 * Math.PI);
-      ctx.stroke();
-      for (let i = 0; i < 5; i++) {
-        const a = 0.2 * Math.PI + i * 0.15 * Math.PI;
-        ctx.fillStyle = accent;
-        ctx.fillRect(Math.cos(a) * 7 - 0.7, -6 + Math.sin(a) * 7 - 0.7, 1.4, 1.4);
-      }
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.strokeStyle = 'rgba(241, 213, 155, .25)';
-      ctx.beginPath();
-      ctx.arc(0, -14, 10, 0, TAU);
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (e.type === 'scroll') {
-      ctx.save();
-      ctx.rotate(Math.sin(t * 2 + e.phase) * 0.15);
-      ctx.fillStyle = c;
-      ctx.fillRect(-6, -12, 12, 16);
-      ctx.fillStyle = flash ? '#fff' : '#efe3c6';
-      ctx.fillRect(-6, -12, 1.5, 16);
-      ctx.fillRect(4.5, -12, 1.5, 16);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-8, -13, 16, 2);
-      ctx.fillRect(-8, 4, 16, 2);
-      ctx.fillStyle = flash ? '#fff' : '#8a6f3e';
-      ctx.fillRect(-2, -8, 4, 1);
-      ctx.fillRect(-1, -5, 2, 4);
-      ctx.fillRect(-3, -1, 6, 1);
-      ctx.restore();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(241, 213, 155, .07)';
-      ctx.beginPath();
-      ctx.arc(0, -4, 14, 0, TAU);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (e.type === 'censer') {
-      ctx.fillStyle = flash ? '#fff' : '#3f4a42';
-      ctx.fillRect(-9, 6, 4, 4);
-      ctx.fillRect(5, 6, 4, 4);
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.ellipse(0, 0, 11, 9, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = flash ? '#fff' : '#7a8a7a';
-      ctx.fillRect(-11, -6, 22, 3);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-4, -9, 8, 4);
-      ctx.fillStyle = '#ffcf8a';
-      ctx.fillRect(-2, -8, 4, 2);
-      ctx.strokeStyle = accent;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.arc(-11, -1, 3, -1, 1.2);
-      ctx.arc(11, -1, 3, 1.9, 4.3);
-      ctx.stroke();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(227, 139, 88, .18)';
-      for (let i = 0; i < 3; i++) {
-        const yy = -12 - ((t * 12 + i * 7) % 18);
-        ctx.fillRect(-2 + i * 2, yy, 2, 3);
-      }
-      ctx.globalCompositeOperation = 'source-over';
-    } else if (e.type === 'lantern') {
-      ctx.globalCompositeOperation = 'lighter';
-      const glow = ctx.createRadialGradient(0, -4, 1, 0, -4, 16);
-      glow.addColorStop(0, 'rgba(127, 224, 176, .28)');
-      glow.addColorStop(1, 'rgba(127, 224, 176, 0)');
-      ctx.fillStyle = glow;
-      ctx.fillRect(-18, -20, 36, 34);
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.strokeStyle = flash ? '#fff' : '#3a5a4a';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(-4, -11, 8, 12);
-      ctx.fillStyle = accent;
-      ctx.beginPath();
-      ctx.ellipse(0, -5, 2.5, 4, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = '#eafff4';
-      ctx.fillRect(-0.8, -6, 1.6, 2.4);
-      ctx.beginPath();
-      ctx.moveTo(0, -11);
-      ctx.lineTo(0, -15);
-      ctx.stroke();
-      ctx.fillStyle = accent;
-      ctx.fillRect(-0.5, 1, 1, 4);
-    } else if (e.type === 'drowned' || e.type === 'wisp') {
-      if (e.type === 'wisp') {
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = 'rgba(168, 212, 232, .18)';
-        ctx.beginPath();
-        ctx.arc(0, -4, 9, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = accent;
-        ctx.beginPath();
-        ctx.ellipse(0, -4, 4, 6, 0, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = '#eefaff';
-        ctx.fillRect(-1, -6, 2, 3);
-        ctx.globalCompositeOperation = 'source-over';
-      } else {
-        ctx.fillStyle = c;
-        ctx.beginPath();
-        ctx.ellipse(0, -3, 9, 11, 0, 0, TAU);
-        ctx.fill();
-        ctx.fillStyle = flash ? '#fff' : '#3c5560';
-        ctx.fillRect(-8, 3, 16, 4);
-        ctx.fillStyle = flash ? '#fff' : '#25343a';
-        ctx.beginPath();
-        ctx.arc(0, -8, 8, Math.PI, TAU);
-        ctx.fill();
-        ctx.fillRect(-9, -8, 2, 8);
-        ctx.fillRect(7, -8, 2, 8);
-        ctx.fillStyle = '#d9f2ff';
-        ctx.fillRect(-4, -4, 2, 2);
-        ctx.fillRect(2, -4, 2, 2);
-        ctx.strokeStyle = c;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.moveTo(-8, -1);
-        ctx.lineTo(-13, 4 + Math.sin(t * 3 + e.phase));
-        ctx.moveTo(8, -1);
-        ctx.lineTo(13, 4 - Math.sin(t * 3 + e.phase));
-        ctx.stroke();
-        ctx.fillStyle = 'rgba(168, 212, 232, .35)';
-        ctx.fillRect(-2, -14, 1.5, 1.5);
-        ctx.fillRect(2, -17, 1, 1);
-      }
-    } else if (e.type === 'courier') {
-      ctx.fillStyle = flash ? '#fff' : '#2a2233';
-      ctx.fillRect(-7, -20, 14, 3);
-      ctx.fillRect(-4, -26, 8, 7);
-      ctx.fillStyle = flash ? '#fff' : '#d8c6a1';
-      ctx.fillRect(-5, -16, 10, 7);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-3, -14, 2, 1.5);
-      ctx.fillRect(1, -14, 2, 1.5);
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.moveTo(-8, -9);
-      ctx.lineTo(8, -9);
-      ctx.lineTo(11, 7);
-      ctx.lineTo(-11, 7);
-      ctx.closePath();
-      ctx.fill();
-      ctx.fillStyle = accent;
-      ctx.fillRect(-1, -9, 2, 16);
-      ctx.strokeStyle = flash ? '#fff' : '#8a7a5a';
-      ctx.lineWidth = 1;
-      for (let i = 0; i < 4; i++) {
-        ctx.beginPath();
-        ctx.arc(-12 + i * 2, -6 + i * 4, 2, 0, TAU);
-        ctx.stroke();
-      }
-    } else if (e.type === 'shadow') {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(183, 155, 233, .08)';
-      ctx.beginPath();
-      ctx.arc(0, -6, 15, 0, TAU);
-      ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.fillStyle = c;
-      ctx.beginPath();
-      ctx.ellipse(0, -4, 8, 11, 0, 0, TAU);
-      ctx.fill();
-      ctx.fillStyle = flash ? '#fff' : '#35294a';
-      ctx.fillRect(-8, 2, 16, 5);
-      ctx.fillStyle = accent;
-      ctx.fillRect(-4, -6, 2, 2);
-      ctx.fillRect(2, -6, 2, 2);
-      ctx.strokeStyle = 'rgba(183, 155, 233, .5)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(9, -2);
-      ctx.lineTo(16, 4);
-      ctx.stroke();
+    const renderer = ENEMY_RENDERERS[e.type];
+    if (renderer) {
+      renderer(e, t, flash, c, accent);
+    } else {
+      drawFallbackEnemy(e, t, flash, c, accent);
     }
 
     if (e.shield > 0) {
@@ -7183,7 +8776,7 @@
       ctx.ellipse(Math.cos(a) * 24, 20 + Math.sin(a) * 4, 10, 5, a, 0, TAU);
       ctx.fill();
     }
-    drawShadow(0, 23, 30, 8, 0.45);
+    if (!e.mirror) drawShadow(0, 23, 30, 8, 0.45);
 
     ctx.fillStyle = robe;
     ctx.beginPath();
@@ -7376,8 +8969,10 @@
     ctx.stroke();
 
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 3; i++) {
-      const k = (t * 0.4 + i / 3) % 1;
+    // 阶段读条：雷环数量随阶段递增，让「打到第几阶段」一眼可读。
+    const arcs = 3 + phase;
+    for (let i = 0; i < arcs; i++) {
+      const k = (t * 0.4 + i / arcs) % 1;
       ctx.strokeStyle = alphaColor(accent, 0.22 * (1 - k));
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -7577,8 +9172,10 @@
     ctx.beginPath();
     ctx.ellipse(0, 4, 22, 7, 0, 0, TAU);
     ctx.stroke();
-    for (let i = 0; i < 3; i++) {
-      const a = t * 0.5 + i * TAU / 3;
+    // 阶段读条：丹炉周围漂浮的火种随阶段增多。
+    const motes = 3 + phase;
+    for (let i = 0; i < motes; i++) {
+      const a = t * 0.5 + i * TAU / motes;
       ctx.fillStyle = alphaColor(fire, 0.4);
       ctx.fillRect(Math.cos(a) * 24, 8 + Math.sin(a) * 8, 2, 2);
     }
@@ -7769,6 +9366,7 @@
 
   function drawFields() {
     for (const f of game.fields) {
+      if (f.delay > 0) continue;
       const k = clamp(f.life / f.maxLife, 0, 1);
       if (f.type === 'frost') {
         ctx.save();
@@ -7866,8 +9464,264 @@
     }
   }
 
+  function drawRubble() {
+    for (const r of game.rubble) {
+      const k = clamp(r.life / r.maxLife, 0, 1);
+      ctx.save();
+      ctx.globalAlpha = 0.5 + 0.5 * k;
+      ctx.fillStyle = 'rgba(8, 6, 4, 0.4)';
+      ctx.beginPath();
+      ctx.ellipse(r.x, r.y + r.r * 0.55, r.r * 0.95, r.r * 0.42, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#3c2e23';
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = '#5a4634';
+      ctx.beginPath();
+      ctx.arc(r.x - r.r * 0.2, r.y - r.r * 0.2, r.r * 0.7, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(201, 160, 106, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r * 0.9, r.seed, r.seed + 1.8);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r * 0.8, r.seed + 2.6, r.seed + 3.7);
+      ctx.stroke();
+      if (r.rolling) {
+        const a = Math.atan2(r.vy, r.vx);
+        ctx.strokeStyle = 'rgba(201, 160, 106, 0.35)';
+        ctx.beginPath();
+        ctx.moveTo(r.x - Math.cos(a) * (r.r + 2), r.y - Math.sin(a) * (r.r + 2));
+        ctx.lineTo(r.x - Math.cos(a) * (r.r + 9), r.y - Math.sin(a) * (r.r + 9));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 剑阵：预警画成虚线圆与落剑刻线；落剑后是一圈旋转、向内收拢的剑刃，留两道缝隙。
+  function drawSwordRings(t, warningsOnly) {
+    for (const ring of game.swordRings) {
+      const isWarning = ring.delay > 0;
+      if (warningsOnly && !isWarning) continue;
+      if (!warningsOnly && isWarning) continue;
+      const color = ring.color || '#bfe6f2';
+      ctx.save();
+      if (ring.delay > 0) {
+        // 预警阶段统一使用伤害红；亮青只留给剑阵启动后的剑光。
+        const warn = TELEGRAPH.damage;
+        const k = 1 - ring.delay / ring.maxDelay;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = alphaColor(warn, 0.18 + k * 0.3);
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.arc(ring.x, ring.y, ring.r, 0, TAU);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        for (let i = 0; i < ring.swords; i++) {
+          const a = ring.rot + (i / ring.swords) * TAU;
+          if (angleGap(a, ring.rot) < ring.gapHalf ||
+            angleGap(a, ring.rot + Math.PI) < ring.gapHalf) continue;
+          const sx = ring.x + Math.cos(a) * ring.r;
+          const sy = ring.y + Math.sin(a) * ring.r;
+          ctx.strokeStyle = alphaColor(warn, 0.28 + k * 0.5);
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(sx, sy - 9);
+          ctx.lineTo(sx, sy + 3);
+          ctx.stroke();
+        }
+        ctx.restore();
+        continue;
+      }
+      ctx.globalCompositeOperation = 'lighter';
+      const flash = ring.slam > 0 ? ring.slam / 0.24 : 0;
+      const pulse = 0.35 + 0.2 * Math.sin(t * 8 + ring.rot);
+      ctx.strokeStyle = alphaColor(color, 0.06 + pulse * 0.12);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(ring.x, ring.y, ring.r, 0, TAU);
+      ctx.stroke();
+      for (let i = 0; i < ring.swords; i++) {
+        const a = ring.rot + (i / ring.swords) * TAU;
+        if (angleGap(a, ring.rot) < ring.gapHalf ||
+          angleGap(a, ring.rot + Math.PI) < ring.gapHalf) continue;
+        const sx = ring.x + Math.cos(a) * ring.r;
+        const sy = ring.y + Math.sin(a) * ring.r;
+        ctx.save();
+        ctx.translate(sx, sy);
+        ctx.rotate(a + Math.PI / 2);
+        ctx.fillStyle = alphaColor(color, 0.1 + flash * 0.5);
+        ctx.beginPath();
+        ctx.arc(0, 0, 4, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = alphaColor(color, Math.min(1, pulse + flash * 0.6));
+        ctx.beginPath();
+        ctx.moveTo(0, -12);
+        ctx.lineTo(2.4, 4);
+        ctx.lineTo(0, 8);
+        ctx.lineTo(-2.4, 4);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = alphaColor('#ffffff', 0.25 + flash * 0.4);
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, -10);
+        ctx.lineTo(0, 4);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+  }
+
+  // 地火火焰：在网格点上铺跳动的火苗，安全区内的点跳过。
+  function drawFireFlames(t, insideSafe, color) {
+    const step = 34;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for (let x = ARENA.l + 14; x < ARENA.r - 10; x += step) {
+      for (let y = ARENA.t + 12; y < ARENA.b - 8; y += step) {
+        const jx = x + Math.sin(t * 3.1 + y * 0.06) * 4;
+        const jy = y + Math.cos(t * 2.7 + x * 0.05) * 4;
+        if (insideSafe(jx, jy)) continue;
+        const flick = 0.6 + 0.4 * Math.sin(t * 9 + x * 0.6 + y * 0.4);
+        ctx.fillStyle = alphaColor(color || '#e38b58', 0.28 + flick * 0.3);
+        ctx.beginPath();
+        ctx.ellipse(jx, jy, 7, 5, 0, 0, TAU);
+        ctx.fill();
+        ctx.fillStyle = alphaColor('#ffd27a', 0.2 + flick * 0.3);
+        ctx.beginPath();
+        ctx.ellipse(jx, jy - 4 - flick * 3, 3.2, 7 + flick * 3, 0, 0, TAU);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // 地火走廊：亮出会横移的安全走廊，走廊外铺满火焰。
+  function drawFireCorridor(t, warningsOnly) {
+    const c = game.fireCorridor;
+    if (!c) return;
+    const nx = -Math.sin(c.angle);
+    const ny = Math.cos(c.angle);
+    const cx = c.x + nx * c.offset;
+    const cy = c.y + ny * c.offset;
+    const len = 360;
+    const active = c.delay <= 0;
+    if (warningsOnly === active) return;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(c.angle);
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(active ? '#ffe6b8' : TELEGRAPH.zone, 0.1);
+    ctx.fillRect(-len / 2, -c.width / 2, len, c.width);
+    ctx.strokeStyle = alphaColor(active ? '#ffcf8a' : TELEGRAPH.zone, active ? 0.5 : 0.75);
+    ctx.lineWidth = 1.4;
+    ctx.setLineDash(active ? [] : [6, 5]);
+    ctx.beginPath();
+    ctx.moveTo(-len / 2, -c.width / 2);
+    ctx.lineTo(len / 2, -c.width / 2);
+    ctx.moveTo(-len / 2, c.width / 2);
+    ctx.lineTo(len / 2, c.width / 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+    if (active) {
+      drawFireFlames(t, (x, y) => {
+        const lat = (x - c.x) * nx + (y - c.y) * ny;
+        return Math.abs(lat - c.offset) <= c.width / 2;
+      }, c.color);
+    }
+  }
+
+  // 丹炉爆发：中心安全圈之外全是火海，安全圈持续收缩。
+  function drawFurnaceZone(t, warningsOnly) {
+    const z = game.furnaceZone;
+    if (!z) return;
+    const active = z.delay <= 0;
+    if (warningsOnly === active) return;
+    if (active) {
+      drawFireFlames(t, (x, y) => dist(x, y, z.x, z.y) <= z.r + 2, z.color);
+    }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = alphaColor(active ? '#ffcf8a' : TELEGRAPH.zone, active ? 0.7 : 0.7);
+    ctx.lineWidth = 2;
+    ctx.setLineDash(active ? [] : [7, 6]);
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, z.r, 0, TAU);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (active) {
+      ctx.fillStyle = alphaColor('#ffcf8a', 0.08 + 0.04 * Math.sin(t * 6));
+      ctx.beginPath();
+      ctx.arc(z.x, z.y, z.r, 0, TAU);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // 安全区边界：脉冲圆环 + 环绕电弧，圈内为可站立区域。
+  function drawArenaZone(t, warningsOnly) {
+    const z = game.arenaZone;
+    if (!z) return;
+    if (warningsOnly) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.fillStyle = alphaColor(z.color, 0.05);
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, z.r, 0, TAU);
+    ctx.fill();
+    ctx.strokeStyle = alphaColor(z.color, 0.5 + 0.22 * Math.sin(t * 7));
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.arc(z.x, z.y, z.r, 0, TAU);
+    ctx.stroke();
+    for (let i = 0; i < 14; i++) {
+      const a = (i / 14) * TAU + t * 0.4;
+      const r0 = z.r + 3;
+      const r1 = r0 + 7 + Math.sin(t * 13 + i) * 4;
+      ctx.strokeStyle = alphaColor('#d9c7ff', 0.32);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(z.x + Math.cos(a) * r0, z.y + Math.sin(a) * r0);
+      ctx.lineTo(z.x + Math.cos(a + 0.05) * r1, z.y + Math.sin(a + 0.05) * r1);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  function drawFireZones(t, warningsOnly) {
+    drawFireCorridor(t, warningsOnly);
+    drawFurnaceZone(t, warningsOnly);
+    drawArenaZone(t, warningsOnly);
+  }
+
   function drawHazards(t) {
     for (const h of game.hazards) {
+      if (h.shape === 'line' && h.delay > 0) {
+        const k = 1 - h.delay / h.maxDelay;
+        const dx = h.x2 - h.x1;
+        const dy = h.y2 - h.y1;
+        const len = Math.hypot(dx, dy);
+        ctx.save();
+        ctx.translate(h.x1, h.y1);
+        ctx.rotate(Math.atan2(dy, dx));
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = alphaColor(h.color, 0.06 + k * 0.12);
+        ctx.fillRect(0, -h.w / 2, len, h.w);
+        ctx.strokeStyle = alphaColor(h.color, 0.3 + k * 0.4);
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        ctx.strokeRect(0, -h.w / 2, len, h.w);
+        ctx.setLineDash([]);
+        ctx.restore();
+        continue;
+      }
       if (h.delay > 0) {
         const k = 1 - h.delay / h.maxDelay;
         ctx.save();
@@ -7889,6 +9743,36 @@
         ctx.fillRect(h.x - 1, h.y + h.r - 4, 1, 4);
         ctx.fillRect(h.x - h.r, h.y - 1, 4, 1);
         ctx.fillRect(h.x + h.r - 4, h.y - 1, 4, 1);
+        if (h.kind === 'rock') {
+          // 落石本体：从高处砸向预警圈。
+          ctx.globalCompositeOperation = 'source-over';
+          const fall = 1 - k;
+          const ry = h.y - fall * 110;
+          const rr = 8 + fall * 4;
+          ctx.fillStyle = '#2f241b';
+          ctx.beginPath();
+          ctx.arc(h.x, ry, rr, 0, TAU);
+          ctx.fill();
+          ctx.fillStyle = '#5a4634';
+          ctx.beginPath();
+          ctx.arc(h.x - 2, ry - 2, rr * 0.5, 0, TAU);
+          ctx.fill();
+        }
+        if (h.kind === 'lightning') {
+          // 雷劫柱：预警圈上方劈落的折线雷光。
+          ctx.strokeStyle = alphaColor(h.color || '#b79be9', 0.45 + k * 0.45);
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          let lx = h.x;
+          let ly = h.y - h.r - 38;
+          ctx.moveTo(lx, ly);
+          for (let i = 1; i <= 4; i++) {
+            lx = h.x + (i % 2 ? 5 : -5);
+            ly += 9;
+            ctx.lineTo(lx, ly);
+          }
+          ctx.stroke();
+        }
         ctx.restore();
       }
     }
@@ -7969,8 +9853,10 @@
     ctx.globalCompositeOperation = 'source-over';
   }
 
-  function drawEffects() {
+  function drawEffects(telegraphOnly) {
     for (const e of game.effects) {
+      // 落点预警单独在粒子之后绘制，避免被任何特效遮挡。
+      if (!!telegraphOnly !== (e.type === 'target')) continue;
       const k = clamp(e.life / e.maxLife, 0, 1);
       if (e.type === 'ring') {
         const p = 1 - k;
@@ -8363,7 +10249,9 @@
       drawArenaFrame();
       drawDecals();
       drawFields();
-      drawHazards(game.visualTime);
+      drawRubble();
+      drawSwordRings(game.visualTime, false);
+      drawFireZones(game.visualTime, false);
       drawOrbs(game.visualTime);
       for (const e of game.enemies) {
         if (!e.dead) drawEnemy(e, game.visualTime);
@@ -8371,8 +10259,13 @@
       drawPlayer();
       drawProjectiles();
       drawEnemyBullets();
-      drawEffects();
+      drawEffects(false);
       drawParticles();
+      // 预警永远是最高信息层：粒子与装饰特效不得遮挡任何招式提示。
+      drawSwordRings(game.visualTime, true);
+      drawFireZones(game.visualTime, true);
+      drawEffects(true);
+      drawHazards(game.visualTime);
       drawTexts();
       drawWeather();
       ctx.restore();
@@ -8430,6 +10323,11 @@
   selectClass('sword');
   renderMetaUI();
   game.state = 'title';
+
+  const missingRenderers = rendererCoverage().missing;
+  if (missingRenderers.length) {
+    console.warn('[ink-rogue] 以下妖物类型缺少专属绘制器，将使用兜底形貌：' + missingRenderers.join(', '));
+  }
 
   // Expose a tiny debug surface for automated screenshots / balancing.
   window.__INK__ = {
@@ -8489,6 +10387,9 @@
     spawnWave,
     updateSpawner,
     enemyTypes: ENEMY_TYPES,
+    rendererCoverage,
+    bossDefs: BOSS_DEFS,
+    bossActionLog: (limit = 20) => bossActionHistory.slice(-Math.max(1, limit)).map((entry) => ({ ...entry })),
     spawnEliteTide,
     enterInterlude,
     chooseInterlude,
