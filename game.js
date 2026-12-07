@@ -470,35 +470,346 @@
       if (v === 'capShieldBoost') {
         p.shieldMax = Math.round(p.shieldMax * 1.2);
         p.shield = Math.min(p.shieldMax, p.shield + 12);
-      } else if (v === 'capTalismanShield' || v === 'capThunderShieldBoost') {
+      } else if (v === 'capTalismanShield' || v === 'capThunderShield' || v === 'capThunderShieldBoost') {
         p.shieldMax += 20;
-        p.shield += 20;
+        p.shield = Math.min(p.shieldMax, p.shield + 20);
       }
     }
   };
 
+  /* 效果键注册表：声明每个原语的合并方式、目标字段与读取点。
+     combine 是多个效果源写同一目标时的结算规则，测试与卡面文案都以此为准。 */
+  const FX_SPEC = {
+    dmg: { combine: 'mul', target: 'damageMult', reads: 'damageEnemy（所有伤害结算）', synergy: ['crit', 'critDmg', 'atkSpd', 'swordDmg'] },
+    crit: { combine: 'add', target: 'critChance', reads: 'damageEnemy（暴击判定）', synergy: ['critDmg', 'critHeal', 'critThunder'] },
+    critDmg: { combine: 'add', target: 'critMult', reads: 'damageEnemy（暴击倍率）' },
+    atkSpd: { combine: 'mul', target: 'attackInterval', reads: 'updatePlayer（攻击间隔）', invert: true },
+    speed: { combine: 'mul', target: 'speed', reads: 'updatePlayer（移速）' },
+    hp: { combine: 'add', target: 'hp', also: ['maxHp'], reads: 'takeDamage / updateHud（气血上限）' },
+    regen: { combine: 'add', target: 'regen', reads: 'updatePlayer（每秒回血）' },
+    shield: { combine: 'add', target: 'shield', also: ['shieldMax'], reads: 'takeDamage（护盾上限与当前护盾）', synergy: ['shieldRegen', 'shieldOnKill'] },
+    pickup: { combine: 'mul', target: 'pickup', reads: 'collectXp（拾取范围）' },
+    xp: { combine: 'add', target: 'xpMult', reads: 'gainXp（修为获取）' },
+    skillCd: { combine: 'mul', target: 'skillMax', reads: 'useSkill（功法冷却）', invert: true },
+    skillDmg: { combine: 'mul', target: 'skillPower', reads: 'useSkill（功法伤害）' },
+    lifesteal: { combine: 'add', target: 'lifesteal', reads: 'damageEnemy（吸血）', synergy: ['dmg', 'atkSpd'] },
+    execute: { combine: 'add', target: 'execute', reads: 'damageEnemy（低血增伤）', synergy: ['crit'] },
+    pierce: { combine: 'add', target: 'pierce', reads: 'fireProjectile（穿透）' },
+    projSpeed: { combine: 'mul', target: 'projSpeed', reads: 'fireProjectile（弹速）' },
+    area: { combine: 'mul', target: 'areaMult', reads: 'explodeAt（范围）', synergy: ['explode', 'frostNova'] },
+    orbit: { combine: 'add', target: 'orbit', reads: 'updateOrbs（环绕法剑数量）', synergy: ['orbHeal', 'orbShield'] },
+    dashBlast: { combine: 'add', target: 'dashBlast', reads: 'dash（闪避爆炸）' },
+    chain: { combine: 'add', target: 'chain', reads: 'damageEnemy（连锁次数）', synergy: ['chainJumps', 'chainDamage'] },
+    burn: { combine: 'add', target: 'burnChance', reads: 'damageEnemy（点燃概率）', synergy: ['burnDps'] },
+    frost: { combine: 'max', target: 'frostPower', also: ['frostOnHit'], reads: 'damageEnemy（命中减速）', synergy: ['slowAura'] },
+    extraShots: { combine: 'add', target: 'extraShots', reads: 'fireProjectile（额外弹幕）' },
+    swordRain: { combine: 'set', target: 'swordRain', reads: 'updateSwordRain（剑雨间隔）' },
+    explode: { combine: 'add', target: 'explodeChance', reads: 'damageEnemy（爆炸概率）' },
+    frostNova: { combine: 'add', target: 'frostNovaChance', reads: 'damageEnemy（冰爆概率）' },
+    formation: { combine: 'set', target: 'formationTimerMax', reads: 'updateFormation（符阵间隔）' },
+    chainJumps: { combine: 'add', target: 'chainJumps', reads: 'damageEnemy（连锁跳数）' },
+    chainDamage: { combine: 'add', target: 'chainDamage', reads: 'damageEnemy（连锁伤害）' },
+    storm: { combine: 'add', target: 'stormChance', reads: 'damageEnemy（风暴概率）' },
+    thunderBody: { combine: 'add', target: 'damageReduction', reads: 'takeDamage（减伤，结算上限 60%）', cap: 0.6 },
+    thorns: { combine: 'add', target: 'thorns', reads: 'takeDamage（反伤）' },
+    burnDps: { combine: 'add', target: 'burnDpsMult', reads: 'burnTick（燃烧伤害）' },
+    shieldRegen: { combine: 'add', target: 'shieldRegen', reads: 'updateShield（护盾回复）' },
+    shieldOnKill: { combine: 'add', target: 'shieldOnKill', reads: 'killEnemy（击杀护盾）' },
+    critHeal: { combine: 'add', target: 'critHeal', reads: 'damageEnemy（暴击回血）' },
+    lowHp: { combine: 'add', target: 'lowHpDamage', reads: 'damageEnemy（低血增伤）' },
+    fullHp: { combine: 'add', target: 'fullHpDamage', reads: 'damageEnemy（满血增伤）' },
+    firstHit: { combine: 'add', target: 'firstHitDamage', reads: 'damageEnemy（首次命中增伤）' },
+    xpShield: { combine: 'add', target: 'xpShield', reads: 'gainXp（修为转护盾）' },
+    rarityBoost: { combine: 'add', target: 'rarityBoost', reads: 'selectRunBoons（品阶权重）' },
+    slowAura: { combine: 'max', target: 'slowAura', reads: 'updateSlowAura（减速光环）' },
+    orbHeal: { combine: 'add', target: 'orbHeal', reads: 'updateOrbs（法剑回血）' },
+    orbShield: { combine: 'add', target: 'orbShield', reads: 'updateOrbs（法剑护盾）' },
+    bossDamage: { combine: 'add', target: 'bossDamage', reads: 'damageEnemy（首领增伤）' },
+    killHeal: { combine: 'add', target: 'killHeal', reads: 'killEnemy（击杀回血）' },
+    heal: { combine: 'add', target: 'hp', reads: 'applyUpgrade（立即回血）' },
+    beadDrop: { combine: 'add', target: 'bloodBeadChance', reads: 'killEnemy（血珠掉落）' },
+    beadHeal: { combine: 'add', target: 'bloodBeadHeal', reads: 'collectBead（血珠回复）' },
+    bloodVesselBeadChance: { combine: 'set', target: 'bloodVesselBeadChance', reads: 'killEnemy（血玉扳指掉落覆盖）' },
+    bloodVesselBeadHeal: { combine: 'set', target: 'bloodVesselBeadHeal', reads: 'collectBead（血玉扳指回复覆盖）' },
+    bloodBeadShield: { combine: 'set', target: 'bloodBeadShield', reads: 'collectBead（血珠护盾覆盖）' },
+    swordDrinkLeechChance: { combine: 'set', target: 'swordDrinkLeechChance', reads: 'damageEnemy（剑饮吸血触发覆盖）' },
+    swordDrinkLeechHeal: { combine: 'set', target: 'swordDrinkLeechHeal', reads: 'damageEnemy（剑饮吸血回复覆盖）' },
+    swordDmg: { combine: 'mul', target: 'swordDamageMult', reads: 'damageEnemy（飞剑伤害）', synergy: ['extraShots', 'swordRain'] },
+    dashCd: { combine: 'mul', target: 'dashCdMax', reads: 'dash（闪避冷却）', invert: true },
+    invuln: { combine: 'add', target: 'invulnBonus', reads: 'tryDash（闪避无敌时长）' },
+    critThunder: { combine: 'bool', target: 'critThunder', reads: 'damageEnemy（暴击引雷）' },
+    startOrbit: { combine: 'add', target: 'orbit', also: ['capStartOrbit'], reads: 'updateOrbs（开局法剑）' },
+    flag: { combine: 'bool', target: 'flag', reads: 'FLAG_SPEC（按标记消费）' }
+  };
+
+  /* 效果键的卡面数字格式。模板只写 {键名}，数值与格式都从效果声明来，
+     改平衡数值时不需要同步改文案。 */
+  const FX_FORMAT = {
+    dmg: 'pct', crit: 'pct', critDmg: 'pct', atkSpd: 'pct', speed: 'pct', pickup: 'pct',
+    xp: 'pct', skillCd: 'pct', skillDmg: 'pct', lifesteal: 'pct', execute: 'pct',
+    burn: 'pct', frost: 'pct', explode: 'pct', frostNova: 'pct', storm: 'pct',
+    chainDamage: 'pct', thunderBody: 'pct', burnDps: 'pct', critHeal: 'pct',
+    lowHp: 'pct', fullHp: 'pct', firstHit: 'pct', rarityBoost: 'pct', slowAura: 'pct',
+    swordDmg: 'pct', dashCd: 'pct', killHeal: 'pct', bossDamage: 'pct', area: 'pct',
+    projSpeed: 'pct', beadDrop: 'pct', beadHeal: 'pct',
+    bloodVesselBeadChance: 'pct', bloodVesselBeadHeal: 'pct',
+    swordDrinkLeechChance: 'pct', swordDrinkLeechHeal: 'pct',
+    hp: 'num', regen: 'num', shield: 'num', shieldRegen: 'num', shieldOnKill: 'num',
+    orbHeal: 'num', orbShield: 'num', heal: 'num', chain: 'num', chainJumps: 'num',
+    pierce: 'num', orbit: 'num', extraShots: 'num', dashBlast: 'num', thorns: 'num',
+    xpShield: 'num', swordRain: 'num', formation: 'num', bloodBeadShield: 'num',
+    invuln: 'sec'
+  };
+
+  /* 卡面文案模板语法：
+     {key}        本层累计展示值（add / mul 求和，max 取最大，set 取当前）
+     {key:op}     只取本层数值
+     {key:fmt}    指定格式，fmt 为 pct / num / sec / x / int
+     {=n}         固定常量（阈值、持续时间等），反向校验时按有意保留的字面量登记
+     {cap}        圆满前缀
+     **文本**     加粗；渲染后与旧文案的 <b> 完全等价。
+     不含标记的旧文案原样输出，迁移期间互不影响。 */
+  function fxNumber(value, fmt) {
+    // 文案的加减号由模板固定书写（「+」「-」表达增益/代价），这里只输出数值大小。
+    const n = Math.abs(Number(value));
+    if (fmt === 'pct') return String(Number((n * 100).toFixed(2)));
+    if (fmt === 'int') return String(Math.round(n));
+    if (fmt === 'sec') return `${Number(n.toFixed(4))}s`;
+    return String(Number(n.toFixed(4)));
+  }
+
+  function accumulateFx(cum, key, value) {
+    if (typeof value !== 'number') return;
+    const combine = FX_SPEC[key] ? FX_SPEC[key].combine : 'add';
+    if (combine === 'set') cum[key] = value;
+    else if (combine === 'max') cum[key] = Math.max(cum[key] || 0, value);
+    else cum[key] = (cum[key] || 0) + value;
+  }
+
+  function renderTierDesc(template, ops, cum) {
+    const opTotal = (key) => {
+      let total = 0;
+      let found = false;
+      for (const [k, v] of ops) {
+        if (k === key && typeof v === 'number') { total += v; found = true; }
+      }
+      return found ? total : 0;
+    };
+    const text = String(template).replace(/\{([^}]+)\}/g, (match, body) => {
+      if (body === 'cap') return '圆满 · ';
+      if (body[0] === '=') return body.slice(1);
+      const [key, second, third] = body.split(':');
+      const fromOp = second === 'op';
+      const fmt = fromOp ? third : second;
+      const value = fromOp ? opTotal(key) : (cum[key] !== undefined ? cum[key] : opTotal(key));
+      return fxNumber(value, fmt || FX_FORMAT[key] || 'num');
+    });
+    return text.replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>');
+  }
+
+  /* 标记注册表：一次性数值质变在取得时结算；其余标记必须由战斗逻辑读取。
+     前缀规则按效果族给出消费者；新增标记若不属于任何族会落到 missing。 */
+  const FLAG_ONCE = {
+    capShieldBoost: '护盾上限 ×1.2，立即获得 12 护盾',
+    capTalismanShield: '护盾上限 +20，立即获得 20 护盾',
+    capThunderShield: '护盾上限 +20，立即获得 20 护盾',
+    capThunderShieldBoost: '护盾上限 +20，立即获得 20 护盾'
+  };
+  const FLAG_READ = {
+    capBossHaste: 'spawnBoss（首领出现时获得 8 秒加速）'
+  };
+  const FLAG_PREFIX = [
+    ['capSword', '剑修战斗逻辑（剑气 / 飞剑 / 剑阵）'],
+    ['capRift', '剑修剑气逻辑（裂空）'],
+    ['capTalisman', '符修战斗逻辑（符咒 / 符阵 / 连锁）'],
+    ['capThunder', '雷修战斗逻辑（雷击 / 雷体 / 护盾）'],
+    ['capStorm', '雷修风暴逻辑'],
+    ['capOrbit', '环绕法剑逻辑'],
+    ['capOrb', '环绕法剑逻辑'],
+    ['capFrost', '冰霜逻辑'],
+    ['capIce', '冰霜逻辑'],
+    ['capBlizzard', '冰霜逻辑'],
+    ['capBurn', '燃烧逻辑'],
+    ['capFire', '燃烧 / 火焰逻辑'],
+    ['capMeteor', '火焰逻辑'],
+    ['capExplode', '爆炸逻辑'],
+    ['capFormation', '符阵逻辑'],
+    ['capChain', '连锁逻辑'],
+    ['capShield', '护盾逻辑'],
+    ['capCrit', '暴击逻辑'],
+    ['capDash', '身法 / 闪避逻辑'],
+    ['capMove', '身法逻辑'],
+    ['capHurt', '受击逻辑'],
+    ['capLow', '低气血逻辑'],
+    ['capFull', '满血 / 拾取逻辑'],
+    ['capOverheal', '过量治疗逻辑'],
+    ['capHeal', '回复逻辑'],
+    ['capSkill', '功法逻辑'],
+    ['capLevel', '升重逻辑'],
+    ['capXp', '修为逻辑'],
+    ['capChapter', '章节逻辑'],
+    ['capBoss', '首领逻辑'],
+    ['capPeriodic', '周期触发逻辑'],
+    ['capKill', '击杀逻辑'],
+    ['capElite', '精英逻辑'],
+    ['capExtra', '悟道选项逻辑'],
+    ['capThorns', '反伤逻辑'],
+    ['capFirst', '首次命中逻辑'],
+    ['capFourth', '命中计数逻辑'],
+    ['capDouble', '双倍伤害逻辑'],
+    ['capTriple', '多重射击逻辑'],
+    ['capPhase', '相位 / 飞剑逻辑'],
+    ['capGreat', '巨剑逻辑'],
+    ['capEpic', '品阶权重逻辑'],
+    ['capWind', '风爆逻辑'],
+    ['capStar', '星落逻辑'],
+    ['sample', '示例圆满逻辑']
+  ];
+  function flagSpecOf(flag) {
+    if (FLAG_ONCE[flag]) return { mode: 'once', effect: FLAG_ONCE[flag] };
+    if (FLAG_READ[flag]) return { mode: 'read', consumer: FLAG_READ[flag] };
+    for (const [prefix, consumer] of FLAG_PREFIX) {
+      if (flag.startsWith(prefix)) return { mode: 'read', consumer };
+    }
+    return { mode: 'missing' };
+  }
+
+  /* 效果键到支脉的软协同映射：只用于给通用效果源标出「它偏向哪条支脉」，
+     不改变硬门槛；硬门槛始终由 requires 决定。 */
+  const KEY_BRANCH = {
+    orbit: ['剑阵'],
+    startOrbit: ['剑阵'],
+    swordDmg: ['飞剑'],
+    swordRain: ['飞剑'],
+    swordDrinkLeechChance: ['飞剑'],
+    swordDrinkLeechHeal: ['飞剑'],
+    formation: ['符阵'],
+    chain: ['雷链'],
+    chainJumps: ['雷链'],
+    chainDamage: ['雷链'],
+    storm: ['雷暴'],
+    critThunder: ['雷暴'],
+    thunderBody: ['雷体'],
+    frost: ['冰符', '剑气'],
+    frostNova: ['冰符'],
+    slowAura: ['冰符', '剑阵'],
+    explode: ['爆符'],
+    burn: ['火符'],
+    burnDps: ['火符']
+  };
+  const CLASS_FLAVOR_KEYS = new Set(Object.keys(KEY_BRANCH));
+
+  function universalSynergy(keys) {
+    const out = new Set();
+    let unknown = false;
+    for (const key of keys) {
+      const branches = KEY_BRANCH[key];
+      if (branches) {
+        for (const branch of branches) out.add(branch);
+      } else if (CLASS_FLAVOR_KEYS.has(key)) {
+        unknown = true;
+      }
+    }
+    if (unknown) out.add('unknown');
+    return [...out];
+  }
+
+  function boonAllowedForClass(u, cls) {
+    const requires = u.requires || u.classes || [];
+    return !requires.length || requires.includes(cls);
+  }
+
+  function boonAllowedForBranch(u, openBranches) {
+    return !u.branch || openBranches.includes(u.branch);
+  }
+
+  /* 状态与会持续一段时间的减益 / 增益登记。状态不是机缘，但同样会改写战斗行为。 */
+  const STATUS_SPEC = {
+    slow: { appliesTo: 'enemy', target: 'slowT', combine: 'max', reads: 'updateEnemies（移速降低）' },
+    freeze: { appliesTo: 'enemy', target: 'freezeT', combine: 'max', reads: 'updateEnemies（移速归零）' },
+    stun: { appliesTo: 'enemy', target: 'stunT', combine: 'max', reads: 'updateEnemies（停止行动）' },
+    burn: { appliesTo: 'enemy', target: 'burnT', combine: 'max', reads: 'updateEnemies（持续伤害）' },
+    invuln: { appliesTo: 'player', target: 'invuln', combine: 'max', reads: 'hurtPlayer（免疫伤害）' },
+    shield: { appliesTo: 'player', target: 'shieldTimer', combine: 'max', reads: 'updatePlayer（护盾回复）' },
+    haste: { appliesTo: 'player', target: 'speedBoostT', combine: 'max', reads: 'updatePlayer（移速提升）' }
+  };
+
+  /* 场地效果登记：fire / frost / storm 由玩家或环境生成，miasma 由黄泉环境生成。 */
+  const FIELD_SPEC = {
+    fire: { combine: 'stack', target: 'game.fields', reads: 'updateFields（火焰持续伤害）' },
+    frost: { combine: 'stack', target: 'game.fields', reads: 'updateFields（冰霜减速与伤害）' },
+    storm: { combine: 'stack', target: 'game.fields', reads: 'updateFields（雷击）' },
+    miasma: { combine: 'stack', target: 'game.fields', reads: 'updateFields（毒雾伤害与减速）' }
+  };
+
+  /* 五章环境机制登记；具体落点与伤害在 updateEnvironment 中按 env 分派。 */
+  const ENV_SPEC = {
+    rocks: { name: '落石', kind: 'hazard', reads: 'updateEnvironment（预警后落石伤害）' },
+    buddha: { name: '佛光', kind: 'hazard', reads: 'updateEnvironment（佛光落点伤害）' },
+    swords: { name: '剑雨', kind: 'hazard', reads: 'updateEnvironment（剑雨落点伤害）' },
+    fire: { name: '地火', kind: 'hazard+field', reads: 'updateEnvironment / updateFields（地火落点与火焰场地）' },
+    miasma: { name: '毒雾', kind: 'field', reads: 'updateEnvironment / updateFields（毒雾漂移与伤害）' }
+  };
+
+  const ENEMY_PASSIVE_KEYS = [
+    'ranged', 'spread', 'shieldFrac', 'shieldReduction', 'deathBomb',
+    'support', 'split', 'charger', 'slam', 'fireTrail', 'boss'
+  ];
+
   const UPGRADES = [];
   function B(id, name, glyph, kind, rarity, cls, branch, tiers) {
     const max = rarity === 'epic' ? 1 : 3;
+    const cum = {};
     const list = tiers.slice(0, max).map((t, i) => {
-      const desc = t[0];
+      const template = t[0];
       const fx = t.slice(1);
+      for (const [key, val] of fx) accumulateFx(cum, key, val);
+      const desc = renderTierDesc(template, fx, cum);
       return {
         desc,
+        template,
         // 保留第一层的效果键，供「严格回血机缘」判定使用，避免另维护 id 列表。
         keys: fx.map(([key]) => key),
+        // 标记值单独留一份，供注册表 lint 与测试枚举，不用反解文案。
+        flags: fx.filter(([key]) => key === 'flag').map(([, val]) => val),
+        // 效果原语保留数值，供逐层断言与文案模板化复算，不用反解描述里的数字。
+        ops: fx.map(([key, val]) => [key, val]),
         apply(p) {
           for (const [key, val] of fx) {
             const fn = FX[key];
-            if (fn) fn(p, val);
+            if (!fn) continue;
+            if (!attributionOn) { fn(p, val); continue; }
+            const spec = FX_SPEC[key];
+            const field = spec && spec.target;
+            const before = field && Object.prototype.hasOwnProperty.call(p, field) ? p[field] : undefined;
+            fn(p, val);
+            const after = field ? p[field] : undefined;
+            const kind = key === 'heal' ? 'heal' : (key === 'shield' ? 'shield' : 'stat');
+            attribute(kind, {
+              source: id,
+              tier: i + 1,
+              key,
+              declared: val,
+              field: key === 'flag' ? val : field,
+              before,
+              after,
+              delta: typeof before === 'number' && typeof after === 'number' ? after - before : null
+            });
           }
         },
         ...(max > 1 && i === max - 1 ? { capstone: true } : {})
       };
     });
+    const allKeys = [];
+    for (const tier of list) {
+      for (const key of tier.keys) if (!allKeys.includes(key)) allKeys.push(key);
+    }
     UPGRADES.push({
       id, name, glyph, kind, rarity,
       ...(cls ? { classes: [cls] } : {}),
+      requires: cls ? [cls] : [],
+      synergy: branch ? [branch] : universalSynergy(allKeys),
+      exclusive: [],
       branch: branch || '',
       max,
       tiers: list
@@ -507,1001 +818,1001 @@
 
   /* ---------- 通用 · 攻伐（10） ---------- */
   B('edge', '剑意精进', '锋', '攻伐', 'common', null, '', [
-    ['所有伤害 <b>+18%</b>', ['dmg', 0.18]],
-    ['所有伤害 <b>+36%</b>，暴击率 <b>+3%</b>', ['dmg', 0.18], ['crit', 0.03]],
-    ['圆满 · 每第 5 次命中追加一道剑气', ['flag', 'capSwordQi']]
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.18]],
+    ['所有伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['dmg', 0.18], ['crit', 0.03]],
+    ['{cap}每第 {=5} 次命中追加一道剑气', ['flag', 'capSwordQi']]
   ]);
   B('blood', '饮血剑心', '噬', '攻伐', 'rare', null, '', [
-    ['造成伤害的 <b>2.5%</b> 转化为气血', ['lifesteal', 0.025]],
-    ['造成伤害的 <b>5%</b> 转化为气血', ['lifesteal', 0.025]],
-    ['圆满 · 暴击额外回复 2% 最大气血', ['flag', 'capCritHeal']]
+    ['造成伤害的 **{lifesteal}%** 转化为气血', ['lifesteal', 0.025]],
+    ['造成伤害的 **{lifesteal}%** 转化为气血', ['lifesteal', 0.025]],
+    ['{cap}暴击额外回复 {=2}% 最大气血', ['flag', 'capCritHeal']]
   ]);
   B('execute', '斩尽杀绝', '斩', '攻伐', 'epic', null, '', [
-    ['对气血低于 <b>30%</b> 的妖物伤害 <b>+38%</b>', ['execute', 0.38]]
+    ['对气血低于 **{=30}%** 的妖物伤害 **+{execute}%**', ['execute', 0.38]]
   ]);
   B('pierceArmor', '破甲', '破', '攻伐', 'common', null, '', [
-    ['所有伤害 <b>+8%</b>', ['dmg', 0.08]],
-    ['所有伤害 <b>+16%</b>', ['dmg', 0.08]],
-    ['圆满 · 对精英与首领伤害 <b>+20%</b>', ['flag', 'capBossDamage']]
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['{cap}对精英与首领伤害 **+{=20}%**', ['flag', 'capBossDamage']]
   ]);
   B('firstStrike', '先声夺人', '先', '攻伐', 'rare', null, '', [
-    ['对满血妖物伤害 <b>+15%</b>', ['fullHp', 0.15]],
-    ['对满血妖物伤害 <b>+30%</b>', ['fullHp', 0.15]],
-    ['圆满 · 满血妖物首击必定暴击', ['flag', 'capFirstCrit']]
+    ['对满血妖物伤害 **+{fullHp}%**', ['fullHp', 0.15]],
+    ['对满血妖物伤害 **+{fullHp}%**', ['fullHp', 0.15]],
+    ['{cap}满血妖物首击必定暴击', ['flag', 'capFirstCrit']]
   ]);
   B('lowBurn', '背水', '背', '攻伐', 'rare', null, '', [
-    ['气血低于 35% 时伤害 <b>+12%</b>', ['lowHp', 0.12]],
-    ['气血低于 35% 时伤害 <b>+24%</b>', ['lowHp', 0.12]],
-    ['圆满 · 低血时吸血 <b>+5%</b>', ['flag', 'capLowHpLeech']]
+    ['气血低于 {=35}% 时伤害 **+{lowHp}%**', ['lowHp', 0.12]],
+    ['气血低于 {=35}% 时伤害 **+{lowHp}%**', ['lowHp', 0.12]],
+    ['{cap}低血时吸血 **+{=5}%**', ['flag', 'capLowHpLeech']]
   ]);
   B('critFlow', '锋芒毕露', '芒', '攻伐', 'common', null, '', [
-    ['暴击率 <b>+3%</b>', ['crit', 0.03]],
-    ['暴击率 <b>+6%</b>，暴击伤害 <b>+10%</b>', ['crit', 0.03], ['critDmg', 0.1]],
-    ['圆满 · 暴击时弹射一道连锁雷', ['flag', 'capCritChain']]
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.03], ['critDmg', 0.1]],
+    ['{cap}暴击时弹射一道连锁雷', ['flag', 'capCritChain']]
   ]);
   B('heavyBlow', '力透纸背', '力', '攻伐', 'common', null, '', [
-    ['伤害 <b>+10%</b>，出招间隔 <b>-4%</b>', ['dmg', 0.1], ['atkSpd', 0.04]],
-    ['伤害 <b>+20%</b>', ['dmg', 0.1]],
-    ['圆满 · 每第 4 次命中造成双倍伤害', ['flag', 'capFourthDouble']]
+    ['伤害 **+{dmg}%**，出招间隔 **-{atkSpd}%**', ['dmg', 0.1], ['atkSpd', 0.04]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.1]],
+    ['{cap}每第 {=4} 次命中造成双倍伤害', ['flag', 'capFourthDouble']]
   ]);
   B('executeMark', '索命印', '索', '攻伐', 'rare', null, '', [
-    ['对低血妖物伤害 <b>+10%</b>，暴击率 <b>+2%</b>', ['execute', 0.1], ['crit', 0.02]],
-    ['对低血妖物伤害 <b>+20%</b>', ['execute', 0.1]],
-    ['圆满 · 击杀刷新闪避', ['flag', 'capDashReset']]
+    ['对低血妖物伤害 **+{execute}%**，暴击率 **+{crit}%**', ['execute', 0.1], ['crit', 0.02]],
+    ['对低血妖物伤害 **+{execute}%**', ['execute', 0.1]],
+    ['{cap}击杀刷新闪避', ['flag', 'capDashReset']]
   ]);
   B('bloodMoon', '血月', '月', '攻伐', 'epic', null, '', [
-    ['吸血 <b>+3%</b>，所有伤害 <b>+10%</b>', ['lifesteal', 0.03], ['dmg', 0.1]]
+    ['吸血 **+{lifesteal}%**，所有伤害 **+{dmg}%**', ['lifesteal', 0.03], ['dmg', 0.1]]
   ]);
 
   /* ---------- 通用 · 身法（10） ---------- */
   B('haste', '疾风诀', '疾', '身法', 'common', null, '', [
-    ['出招间隔 <b>-12%</b>，移速 <b>+3%</b>', ['atkSpd', 0.12], ['speed', 0.03]],
-    ['出招间隔 <b>-24%</b>，移速 <b>+6%</b>', ['atkSpd', 0.12], ['speed', 0.03]],
-    ['圆满 · 每第 6 次攻击额外出手一次', ['flag', 'capDoubleStrike']]
+    ['出招间隔 **-{atkSpd}%**，移速 **+{speed}%**', ['atkSpd', 0.12], ['speed', 0.03]],
+    ['出招间隔 **-{atkSpd}%**，移速 **+{speed}%**', ['atkSpd', 0.12], ['speed', 0.03]],
+    ['{cap}每第 {=6} 次攻击额外出手一次', ['flag', 'capDoubleStrike']]
   ]);
   B('step', '踏雪无痕', '行', '身法', 'common', null, '', [
-    ['移速 <b>+9%</b>，闪避冷却 <b>-10%</b>', ['speed', 0.09], ['dashCd', 0.1]],
-    ['移速 <b>+18%</b>，闪避冷却 <b>-20%</b>', ['speed', 0.09], ['dashCd', 0.1]],
-    ['圆满 · 闪避留下伤害残影', ['flag', 'capDashTrail']]
+    ['移速 **+{speed}%**，闪避冷却 **-{dashCd}%**', ['speed', 0.09], ['dashCd', 0.1]],
+    ['移速 **+{speed}%**，闪避冷却 **-{dashCd}%**', ['speed', 0.09], ['dashCd', 0.1]],
+    ['{cap}闪避留下伤害残影', ['flag', 'capDashTrail']]
   ]);
   B('dashblast', '惊鸿留影', '鸿', '身法', 'rare', null, '', [
     ['闪避结束震开四周妖物并造成伤害', ['dashBlast', 1]],
     ['震波范围与伤害提升', ['dashBlast', 1]],
-    ['圆满 · 闪避震波范围翻倍', ['flag', 'capDashBurst']]
+    ['{cap}闪避震波范围翻倍', ['flag', 'capDashBurst']]
   ]);
   B('windStep', '风行', '风', '身法', 'common', null, '', [
-    ['移速 <b>+7%</b>', ['speed', 0.07]],
-    ['移速 <b>+14%</b>', ['speed', 0.07]],
-    ['圆满 · 移动时获得 5% 闪避', ['flag', 'capMoveDodge']]
+    ['移速 **+{speed}%**', ['speed', 0.07]],
+    ['移速 **+{speed}%**', ['speed', 0.07]],
+    ['{cap}移动时获得 {=5}% 闪避', ['flag', 'capMoveDodge']]
   ]);
   B('shadowStep', '影步', '影', '身法', 'rare', null, '', [
-    ['闪避冷却 <b>-10%</b>，无敌时间 <b>+0.05s</b>', ['dashCd', 0.1], ['invuln', 0.05]],
-    ['闪避冷却 <b>-20%</b>', ['dashCd', 0.1]],
-    ['圆满 · 闪避后下一击 <b>+80%</b>', ['flag', 'capDashCounter']]
+    ['闪避冷却 **-{dashCd}%**，无敌时间 **+{invuln}**', ['dashCd', 0.1], ['invuln', 0.05]],
+    ['闪避冷却 **-{dashCd}%**', ['dashCd', 0.1]],
+    ['{cap}闪避后下一击 **+{=80}%**', ['flag', 'capDashCounter']]
   ]);
   B('swiftStrike', '迅击', '迅', '身法', 'common', null, '', [
-    ['出招间隔 <b>-7%</b>', ['atkSpd', 0.07]],
-    ['出招间隔 <b>-14%</b>', ['atkSpd', 0.07]],
-    ['圆满 · 击杀后攻速 <b>+20%</b>，持续 3 秒', ['flag', 'capKillHaste']]
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.07]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.07]],
+    ['{cap}击杀后攻速 **+{=20}%**，持续 {=3} 秒', ['flag', 'capKillHaste']]
   ]);
   B('windOrbit', '风环', '环', '身法', 'rare', null, '', [
-    ['移速 <b>+5%</b>，环绕法剑 <b>+1</b>', ['speed', 0.05], ['orbit', 1]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑命中时击退', ['flag', 'capOrbitKnock']]
+    ['移速 **+{speed}%**，环绕法剑 **+{orbit}**', ['speed', 0.05], ['orbit', 1]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑命中时击退', ['flag', 'capOrbitKnock']]
   ]);
   B('feather', '轻羽', '羽', '身法', 'common', null, '', [
-    ['移速 <b>+5%</b>，拾取范围 <b>+10%</b>', ['speed', 0.05], ['pickup', 0.1]],
-    ['移速 <b>+10%</b>', ['speed', 0.05]],
-    ['圆满 · 拾取修为时短暂加速', ['flag', 'capOrbHaste']]
+    ['移速 **+{speed}%**，拾取范围 **+{pickup}%**', ['speed', 0.05], ['pickup', 0.1]],
+    ['移速 **+{speed}%**', ['speed', 0.05]],
+    ['{cap}拾取修为时短暂加速', ['flag', 'capOrbHaste']]
   ]);
   B('dashMaster', '踏虚', '虚', '身法', 'epic', null, '', [
-    ['闪避冷却 <b>-20%</b>，闪避震波 <b>+1</b>', ['dashCd', 0.2], ['dashBlast', 1]]
+    ['闪避冷却 **-{dashCd}%**，闪避震波 **+{dashBlast}**', ['dashCd', 0.2], ['dashBlast', 1]]
   ]);
   B('ghostWalk', '游魂步', '游', '身法', 'rare', null, '', [
-    ['移速 <b>+6%</b>，无敌时间 <b>+0.1s</b>', ['speed', 0.06], ['invuln', 0.1]],
-    ['移速 <b>+12%</b>', ['speed', 0.06]],
-    ['圆满 · 受击时闪避冷却清零', ['flag', 'capHurtDash']]
+    ['移速 **+{speed}%**，无敌时间 **+{invuln}**', ['speed', 0.06], ['invuln', 0.1]],
+    ['移速 **+{speed}%**', ['speed', 0.06]],
+    ['{cap}受击时闪避冷却清零', ['flag', 'capHurtDash']]
   ]);
 
   /* ---------- 通用 · 体魄（10） ---------- */
   B('vital', '金刚护体', '御', '体魄', 'common', null, '', [
-    ['气血上限 <b>+26</b>，并回复等量气血', ['hp', 26]],
-    ['气血上限 <b>+52</b>，并回复等量气血', ['hp', 26]],
-    ['圆满 · 气血低于 30% 时获得 30 护盾', ['flag', 'capLowShield']]
+    ['气血上限 **+{hp}**，并回复等量气血', ['hp', 26]],
+    ['气血上限 **+{hp}**，并回复等量气血', ['hp', 26]],
+    ['{cap}气血低于 {=30}% 时获得 {=30} 护盾', ['flag', 'capLowShield']]
   ]);
   B('regen', '春木回生', '生', '体魄', 'rare', null, '', [
-    ['每秒回复 <b>0.45</b> 点气血', ['regen', 0.45]],
-    ['每秒回复 <b>0.9</b> 点气血', ['regen', 0.45]],
-    ['圆满 · 溢出治疗转为护盾', ['flag', 'capOverhealShield']]
+    ['每秒回复 **{regen}** 点气血', ['regen', 0.45]],
+    ['每秒回复 **{regen}** 点气血', ['regen', 0.45]],
+    ['{cap}溢出治疗转为护盾', ['flag', 'capOverhealShield']]
   ]);
   B('shield', '玄光罩', '罡', '体魄', 'rare', null, '', [
-    ['获得 <b>32</b> 点护盾，脱战后自行恢复', ['shield', 32]],
-    ['护盾上限 <b>+32</b>', ['shield', 32]],
-    ['圆满 · 护盾破碎时震开四周', ['flag', 'capShieldBurst']]
+    ['获得 **{shield}** 点护盾，脱战后自行恢复', ['shield', 32]],
+    ['护盾上限 **+{shield:op}**', ['shield', 32]],
+    ['{cap}护盾破碎时震开四周', ['flag', 'capShieldBurst']]
   ]);
   B('ironSkin', '铁骨', '铁', '体魄', 'common', null, '', [
-    ['气血上限 <b>+14</b>，受到伤害 <b>-3%</b>', ['hp', 14], ['thunderBody', 0.03]],
-    ['气血上限 <b>+28</b>', ['hp', 14]],
-    ['圆满 · 受击反弹伤害', ['flag', 'capThorns']]
+    ['气血上限 **+{hp}**，受到伤害 **-{thunderBody}%**', ['hp', 14], ['thunderBody', 0.03]],
+    ['气血上限 **+{hp}**', ['hp', 14]],
+    ['{cap}受击反弹伤害', ['flag', 'capThorns']]
   ]);
   B('stoneHeart', '石心', '石', '体魄', 'common', null, '', [
-    ['气血上限 <b>+16</b>', ['hp', 16]],
-    ['气血上限 <b>+32</b>', ['hp', 16]],
-    ['圆满 · 每 10 秒免疫一次伤害', ['flag', 'capPeriodicGuard']]
+    ['气血上限 **+{hp}**', ['hp', 16]],
+    ['气血上限 **+{hp}**', ['hp', 16]],
+    ['{cap}每 {=10} 秒免疫一次伤害', ['flag', 'capPeriodicGuard']]
   ]);
   B('bloodVessel', '血络', '络', '体魄', 'rare', null, '', [
-    ['击杀回复 <b>0.6%</b> 最大气血，气血上限 <b>+12</b>', ['killHeal', 0.006], ['hp', 12]],
-    ['击杀回复 <b>1.2%</b> 最大气血', ['killHeal', 0.006]],
-    ['圆满 · 击杀有 <b>20%</b> 概率掉落血珠（回复 <b>6%</b> 最大气血）', ['bloodVesselBeadChance', 0.2], ['bloodVesselBeadHeal', 0.06]]
+    ['击杀回复 **{killHeal}%** 最大气血，气血上限 **+{hp}**', ['killHeal', 0.006], ['hp', 12]],
+    ['击杀回复 **{killHeal}%** 最大气血', ['killHeal', 0.006]],
+    ['{cap}击杀有 **{bloodVesselBeadChance}%** 概率掉落血珠（回复 **{bloodVesselBeadHeal}%** 最大气血）', ['bloodVesselBeadChance', 0.2], ['bloodVesselBeadHeal', 0.06]]
   ]);
   B('jadeBone', '玉骨', '玉', '体魄', 'rare', null, '', [
-    ['护盾 <b>+18</b>，每秒回复 <b>+0.15</b>', ['shield', 18], ['regen', 0.15]],
-    ['护盾 <b>+18</b>', ['shield', 18]],
-    ['圆满 · 护盾上限 <b>+20%</b>', ['flag', 'capShieldBoost']]
+    ['护盾 **+{shield}**，每秒回复 **+{regen}**', ['shield', 18], ['regen', 0.15]],
+    ['护盾 **+{shield:op}**', ['shield', 18]],
+    ['{cap}护盾上限 **+{=20}%**', ['flag', 'capShieldBoost']]
   ]);
   B('mountainBody', '山岳体', '山', '体魄', 'common', null, '', [
-    ['气血上限 <b>+20</b>，移速 <b>-2%</b>', ['hp', 20], ['speed', -0.02]],
-    ['气血上限 <b>+40</b>', ['hp', 20]],
-    ['圆满 · 低血时减伤 <b>20%</b>', ['flag', 'capLowReduction']]
+    ['气血上限 **+{hp}**，移速 **-{speed}%**', ['hp', 20], ['speed', -0.02]],
+    ['气血上限 **+{hp}**', ['hp', 20]],
+    ['{cap}低血时减伤 **{=20}%**', ['flag', 'capLowReduction']]
   ]);
   B('undying', '不灭', '灭', '体魄', 'epic', null, '', [
-    ['气血上限 <b>+30</b>，每秒回复 <b>+0.4</b>', ['hp', 30], ['regen', 0.4]]
+    ['气血上限 **+{hp}**，每秒回复 **+{regen}**', ['hp', 30], ['regen', 0.4]]
   ]);
   B('lifeLink', '生机', '机', '体魄', 'common', null, '', [
-    ['每秒回复 <b>+0.25</b>', ['regen', 0.25]],
-    ['每秒回复 <b>+0.5</b>', ['regen', 0.25]],
-    ['圆满 · 治疗光点额外回复 2 点', ['orbHeal', 2]]
+    ['每秒回复 **+{regen}**', ['regen', 0.25]],
+    ['每秒回复 **+{regen}**', ['regen', 0.25]],
+    ['{cap}治疗光点额外回复 {orbHeal} 点', ['orbHeal', 2]]
   ]);
 
   /* ---------- 通用 · 术法（10） ---------- */
   B('frost', '寒霜附刃', '霜', '术法', 'rare', null, '', [
-    ['攻击使妖物减速 <b>25%</b>，持续 1 秒', ['frost', 0.25]],
-    ['减速提升至 <b>35%</b>', ['frost', 0.35]],
-    ['圆满 · 冰冻妖物死亡时碎裂', ['flag', 'capFrostShatter']]
+    ['攻击使妖物减速 **{frost}%**，持续 {=1} 秒', ['frost', 0.25]],
+    ['减速提升至 **{frost}%**', ['frost', 0.35]],
+    ['{cap}冰冻妖物死亡时碎裂', ['flag', 'capFrostShatter']]
   ]);
   B('burn', '焚心符火', '焚', '术法', 'rare', null, '', [
-    ['攻击有 <b>18%</b> 几率点燃妖物', ['burn', 0.18]],
-    ['点燃几率 <b>+18%</b>', ['burn', 0.18]],
-    ['圆满 · 燃烧蔓延至附近妖物', ['flag', 'capBurnSpread']]
+    ['攻击有 **{burn}%** 几率点燃妖物', ['burn', 0.18]],
+    ['点燃几率 **+{burn:op}%**', ['burn', 0.18]],
+    ['{cap}燃烧蔓延至附近妖物', ['flag', 'capBurnSpread']]
   ]);
   B('chain', '雷纹缠身', '雷', '术法', 'rare', null, '', [
-    ['每第 <b>5</b> 次攻击引落一道连锁天雷', ['chain', 1]],
-    ['连锁天雷 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁天雷使目标眩晕', ['flag', 'capChainStun']]
+    ['每第 **{=5}** 次攻击引落一道连锁天雷', ['chain', 1]],
+    ['连锁天雷 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁天雷使目标眩晕', ['flag', 'capChainStun']]
   ]);
   B('orbit', '御剑环身', '御', '术法', 'rare', null, '', [
     ['召来一柄环绕自身的护道法剑', ['orbit', 1]],
     ['再召来一柄护道法剑', ['orbit', 1]],
-    ['圆满 · 环绕法剑发射剑气', ['flag', 'capOrbitShot']]
+    ['{cap}环绕法剑发射剑气', ['flag', 'capOrbitShot']]
   ]);
   B('frostNova', '霜华爆', '华', '术法', 'common', null, '', [
-    ['攻击有 <b>10%</b> 几率引发冰爆', ['frostNova', 0.1]],
-    ['冰爆几率 <b>+10%</b>', ['frostNova', 0.1]],
-    ['圆满 · 冰爆冻结目标', ['flag', 'capFrostFreeze']]
+    ['攻击有 **{frostNova}%** 几率引发冰爆', ['frostNova', 0.1]],
+    ['冰爆几率 **+{frostNova:op}%**', ['frostNova', 0.1]],
+    ['{cap}冰爆冻结目标', ['flag', 'capFrostFreeze']]
   ]);
   B('burnField', '火种', '种', '术法', 'common', null, '', [
-    ['点燃几率 <b>+8%</b>，燃烧伤害 <b>+20%</b>', ['burn', 0.08], ['burnDps', 0.2]],
-    ['点燃几率 <b>+8%</b>', ['burn', 0.08]],
-    ['圆满 · 燃烧妖物死亡留下火场', ['flag', 'capBurnField']]
+    ['点燃几率 **+{burn}%**，燃烧伤害 **+{burnDps}%**', ['burn', 0.08], ['burnDps', 0.2]],
+    ['点燃几率 **+{burn:op}%**', ['burn', 0.08]],
+    ['{cap}燃烧妖物死亡留下火场', ['flag', 'capBurnField']]
   ]);
   B('chainMaster', '雷引', '引', '术法', 'common', null, '', [
-    ['连锁天雷 <b>+1</b>，连锁伤害 <b>+15%</b>', ['chain', 1], ['chainDamage', 0.15]],
-    ['连锁天雷 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁目标 <b>+2</b>', ['chainJumps', 2]]
+    ['连锁天雷 **+{chain}**，连锁伤害 **+{chainDamage}%**', ['chain', 1], ['chainDamage', 0.15]],
+    ['连锁天雷 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁目标 **+{chainJumps}**', ['chainJumps', 2]]
   ]);
   B('arcaneEcho', '术回', '回', '术法', 'rare', null, '', [
-    ['功法冷却 <b>-8%</b>', ['skillCd', 0.08]],
-    ['功法冷却 <b>-16%</b>', ['skillCd', 0.08]],
-    ['圆满 · 功法命中额外引爆', ['flag', 'capSkillExplode']]
+    ['功法冷却 **-{skillCd}%**', ['skillCd', 0.08]],
+    ['功法冷却 **-{skillCd}%**', ['skillCd', 0.08]],
+    ['{cap}功法命中额外引爆', ['flag', 'capSkillExplode']]
   ]);
   B('elemental', '五行', '行', '术法', 'epic', null, '', [
-    ['点燃 <b>+10%</b>，减速 <b>+20%</b>，连锁 <b>+1</b>', ['burn', 0.1], ['frost', 0.2], ['chain', 1]]
+    ['点燃 **+{burn}%**，减速 **+{frost}%**，连锁 **+{chain}**', ['burn', 0.1], ['frost', 0.2], ['chain', 1]]
   ]);
   B('void', '虚空', '空', '术法', 'rare', null, '', [
-    ['爆炸范围 <b>+12%</b>，飞行速度 <b>+8%</b>', ['area', 0.12], ['projSpeed', 0.08]],
-    ['爆炸范围 <b>+24%</b>', ['area', 0.12]],
-    ['圆满 · 攻击有 10% 几率爆炸', ['explode', 0.1]]
+    ['爆炸范围 **+{area}%**，飞行速度 **+{projSpeed}%**', ['area', 0.12], ['projSpeed', 0.08]],
+    ['爆炸范围 **+{area}%**', ['area', 0.12]],
+    ['{cap}攻击有 {explode}% 几率爆炸', ['explode', 0.1]]
   ]);
 
   /* ---------- 通用 · 功法（10） ---------- */
   B('art', '道法自然', '道', '功法', 'epic', null, '', [
-    ['功法冷却 <b>-14%</b>，功法伤害 <b>+22%</b>', ['skillCd', 0.14], ['skillDmg', 0.22]]
+    ['功法冷却 **-{skillCd}%**，功法伤害 **+{skillDmg}%**', ['skillCd', 0.14], ['skillDmg', 0.22]]
   ]);
   B('skillHaste', '心诀', '诀', '功法', 'common', null, '', [
-    ['功法冷却 <b>-6%</b>', ['skillCd', 0.06]],
-    ['功法冷却 <b>-12%</b>', ['skillCd', 0.06]],
-    ['圆满 · 功法击杀减少冷却', ['flag', 'capSkillKillCd']]
+    ['功法冷却 **-{skillCd}%**', ['skillCd', 0.06]],
+    ['功法冷却 **-{skillCd}%**', ['skillCd', 0.06]],
+    ['{cap}功法击杀减少冷却', ['flag', 'capSkillKillCd']]
   ]);
   B('skillPower', '法威', '威', '功法', 'common', null, '', [
-    ['功法伤害 <b>+12%</b>', ['skillDmg', 0.12]],
-    ['功法伤害 <b>+24%</b>', ['skillDmg', 0.12]],
-    ['圆满 · 功法暴击率 <b>+15%</b>', ['flag', 'capSkillCrit']]
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.12]],
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.12]],
+    ['{cap}功法暴击率 **+{=15}%**', ['flag', 'capSkillCrit']]
   ]);
   B('skillEcho', '回响', '响', '功法', 'rare', null, '', [
-    ['功法伤害 <b>+10%</b>，冷却 <b>-4%</b>', ['skillDmg', 0.1], ['skillCd', 0.04]],
-    ['功法伤害 <b>+20%</b>', ['skillDmg', 0.1]],
-    ['圆满 · 功法额外释放一次', ['flag', 'capSkillDouble']]
+    ['功法伤害 **+{skillDmg}%**，冷却 **-{skillCd}%**', ['skillDmg', 0.1], ['skillCd', 0.04]],
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.1]],
+    ['{cap}功法额外释放一次', ['flag', 'capSkillDouble']]
   ]);
   B('skillShield', '法盾', '盾', '功法', 'rare', null, '', [
-    ['功法冷却 <b>-5%</b>，护盾 <b>+12</b>', ['skillCd', 0.05], ['shield', 12]],
-    ['护盾 <b>+12</b>', ['shield', 12]],
-    ['圆满 · 释放功法获得护盾', ['flag', 'capSkillShield']]
+    ['功法冷却 **-{skillCd}%**，护盾 **+{shield}**', ['skillCd', 0.05], ['shield', 12]],
+    ['护盾 **+{shield:op}**', ['shield', 12]],
+    ['{cap}释放功法获得护盾', ['flag', 'capSkillShield']]
   ]);
   B('skillBurn', '法火', '火', '功法', 'common', null, '', [
-    ['功法伤害 <b>+10%</b>，点燃 <b>+6%</b>', ['skillDmg', 0.1], ['burn', 0.06]],
-    ['功法伤害 <b>+20%</b>', ['skillDmg', 0.1]],
-    ['圆满 · 功法附加燃烧', ['flag', 'capSkillBurn']]
+    ['功法伤害 **+{skillDmg}%**，点燃 **+{burn}%**', ['skillDmg', 0.1], ['burn', 0.06]],
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.1]],
+    ['{cap}功法附加燃烧', ['flag', 'capSkillBurn']]
   ]);
   B('skillFrost', '法霜', '霜', '功法', 'common', null, '', [
-    ['功法伤害 <b>+10%</b>，减速 <b>+15%</b>', ['skillDmg', 0.1], ['frost', 0.15]],
-    ['功法伤害 <b>+20%</b>', ['skillDmg', 0.1]],
-    ['圆满 · 功法冻结目标', ['flag', 'capSkillFreeze']]
+    ['功法伤害 **+{skillDmg}%**，减速 **+{frost}%**', ['skillDmg', 0.1], ['frost', 0.15]],
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.1]],
+    ['{cap}功法冻结目标', ['flag', 'capSkillFreeze']]
   ]);
   B('skillChain', '法雷', '雷', '功法', 'rare', null, '', [
-    ['功法伤害 <b>+10%</b>，连锁 <b>+1</b>', ['skillDmg', 0.1], ['chain', 1]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 功法引落天雷', ['flag', 'capSkillChain']]
+    ['功法伤害 **+{skillDmg}%**，连锁 **+{chain}**', ['skillDmg', 0.1], ['chain', 1]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}功法引落天雷', ['flag', 'capSkillChain']]
   ]);
   B('daoHeart', '道心', '心', '功法', 'epic', null, '', [
-    ['功法冷却 <b>-18%</b>，功法伤害 <b>+30%</b>', ['skillCd', 0.18], ['skillDmg', 0.3]]
+    ['功法冷却 **-{skillCd}%**，功法伤害 **+{skillDmg}%**', ['skillCd', 0.18], ['skillDmg', 0.3]]
   ]);
   B('ritual', '法仪', '仪', '功法', 'common', null, '', [
-    ['功法冷却 <b>-5%</b>，修为获取 <b>+5%</b>', ['skillCd', 0.05], ['xp', 0.05]],
-    ['功法冷却 <b>-10%</b>', ['skillCd', 0.05]],
-    ['圆满 · 功法击杀额外修为', ['flag', 'capSkillXp']]
+    ['功法冷却 **-{skillCd}%**，修为获取 **+{xp}%**', ['skillCd', 0.05], ['xp', 0.05]],
+    ['功法冷却 **-{skillCd}%**', ['skillCd', 0.05]],
+    ['{cap}功法击杀额外修为', ['flag', 'capSkillXp']]
   ]);
 
   /* ---------- 通用 · 心法（10） ---------- */
   B('crit', '灵台清明', '目', '心法', 'rare', null, '', [
-    ['暴击率 <b>+8%</b>，暴击伤害 <b>+12%</b>', ['crit', 0.08], ['critDmg', 0.12]],
-    ['暴击率 <b>+16%</b>，暴击伤害 <b>+24%</b>', ['crit', 0.08], ['critDmg', 0.12]],
-    ['圆满 · 暴击回复 <b>0.5%</b> 最大气血', ['critHeal', 0.005]]
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.08], ['critDmg', 0.12]],
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.08], ['critDmg', 0.12]],
+    ['{cap}暴击回复 **{critHeal}%** 最大气血', ['critHeal', 0.005]]
   ]);
   B('pickup', '纳灵入怀', '纳', '心法', 'common', null, '', [
-    ['拾取范围 <b>+38%</b>，修为获取 <b>+10%</b>', ['pickup', 0.38], ['xp', 0.1]],
-    ['拾取范围 <b>+76%</b>，修为获取 <b>+20%</b>', ['pickup', 0.38], ['xp', 0.1]],
-    ['圆满 · 拾取修为获得护盾', ['xpShield', 2]]
+    ['拾取范围 **+{pickup}%**，修为获取 **+{xp}%**', ['pickup', 0.38], ['xp', 0.1]],
+    ['拾取范围 **+{pickup}%**，修为获取 **+{xp}%**', ['pickup', 0.38], ['xp', 0.1]],
+    ['{cap}拾取修为获得护盾', ['xpShield', 2]]
   ]);
   B('keenEye', '明察', '察', '心法', 'common', null, '', [
-    ['暴击率 <b>+3%</b>', ['crit', 0.03]],
-    ['暴击率 <b>+6%</b>', ['crit', 0.03]],
-    ['圆满 · 暴击额外弹射一道剑气', ['flag', 'capCritEcho']]
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}暴击额外弹射一道剑气', ['flag', 'capCritEcho']]
   ]);
   B('calmMind', '静心', '静', '心法', 'common', null, '', [
-    ['修为获取 <b>+8%</b>', ['xp', 0.08]],
-    ['修为获取 <b>+16%</b>', ['xp', 0.08]],
-    ['圆满 · 升级时回复 10% 气血', ['flag', 'capLevelHeal']]
+    ['修为获取 **+{xp}%**', ['xp', 0.08]],
+    ['修为获取 **+{xp}%**', ['xp', 0.08]],
+    ['{cap}升级时回复 {=10}% 气血', ['flag', 'capLevelHeal']]
   ]);
   B('fortune', '福缘', '福', '心法', 'rare', null, '', [
-    ['玄品与秘品权重 <b>+20%</b>', ['rarityBoost', 0.2]],
-    ['玄品与秘品权重 <b>+40%</b>', ['rarityBoost', 0.2]],
-    ['圆满 · 秘品权重翻倍', ['flag', 'capEpicBoost']]
+    ['玄品与秘品权重 **+{rarityBoost}%**', ['rarityBoost', 0.2]],
+    ['玄品与秘品权重 **+{rarityBoost}%**', ['rarityBoost', 0.2]],
+    ['{cap}秘品权重翻倍', ['flag', 'capEpicBoost']]
   ]);
   B('soulPull', '引魂', '魂', '心法', 'rare', null, '', [
-    ['拾取范围 <b>+30%</b>，治疗光点 <b>+1</b>', ['pickup', 0.3], ['orbHeal', 1]],
-    ['拾取范围 <b>+60%</b>', ['pickup', 0.3]],
-    ['圆满 · 修为光点吸引范围翻倍', ['flag', 'capOrbPull']]
+    ['拾取范围 **+{pickup}%**，治疗光点 **+{orbHeal}**', ['pickup', 0.3], ['orbHeal', 1]],
+    ['拾取范围 **+{pickup}%**', ['pickup', 0.3]],
+    ['{cap}修为光点吸引范围翻倍', ['flag', 'capOrbPull']]
   ]);
   B('focus', '专一', '专', '心法', 'common', null, '', [
-    ['暴击伤害 <b>+15%</b>', ['critDmg', 0.15]],
-    ['暴击伤害 <b>+30%</b>', ['critDmg', 0.15]],
-    ['圆满 · 连续暴击伤害递增', ['flag', 'capCritRamp']]
+    ['暴击伤害 **+{critDmg}%**', ['critDmg', 0.15]],
+    ['暴击伤害 **+{critDmg}%**', ['critDmg', 0.15]],
+    ['{cap}连续暴击伤害递增', ['flag', 'capCritRamp']]
   ]);
   B('insight', '悟性', '悟', '心法', 'rare', null, '', [
-    ['修为获取 <b>+10%</b>，功法冷却 <b>-3%</b>', ['xp', 0.1], ['skillCd', 0.03]],
-    ['修为获取 <b>+20%</b>', ['xp', 0.1]],
-    ['圆满 · 每级获得 1% 伤害', ['flag', 'capLevelDamage']]
+    ['修为获取 **+{xp}%**，功法冷却 **-{skillCd}%**', ['xp', 0.1], ['skillCd', 0.03]],
+    ['修为获取 **+{xp}%**', ['xp', 0.1]],
+    ['{cap}每级获得 {=1}% 伤害', ['flag', 'capLevelDamage']]
   ]);
   B('omniscient', '通玄', '玄', '心法', 'epic', null, '', [
-    ['暴击率 <b>+8%</b>，修为获取 <b>+15%</b>', ['crit', 0.08], ['xp', 0.15]]
+    ['暴击率 **+{crit}%**，修为获取 **+{xp}%**', ['crit', 0.08], ['xp', 0.15]]
   ]);
   B('mirror', '明镜', '镜', '心法', 'common', null, '', [
-    ['暴击率 <b>+2%</b>，暴击伤害 <b>+10%</b>', ['crit', 0.02], ['critDmg', 0.1]],
-    ['暴击率 <b>+4%</b>', ['crit', 0.02]],
-    ['圆满 · 暴击时获得 1 点护盾', ['flag', 'capCritShield']]
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.02], ['critDmg', 0.1]],
+    ['暴击率 **+{crit}%**', ['crit', 0.02]],
+    ['{cap}暴击时获得 {=1} 点护盾', ['flag', 'capCritShield']]
   ]);
 
   /* ---------- 通用 · 功能（10） ---------- */
   B('magnet', '聚灵', '聚', '功能', 'common', null, '', [
-    ['拾取范围 <b>+25%</b>', ['pickup', 0.25]],
-    ['拾取范围 <b>+50%</b>', ['pickup', 0.25]],
-    ['圆满 · 自动吸取全屏修为', ['flag', 'capFullMagnet']]
+    ['拾取范围 **+{pickup}%**', ['pickup', 0.25]],
+    ['拾取范围 **+{pickup}%**', ['pickup', 0.25]],
+    ['{cap}自动吸取全屏修为', ['flag', 'capFullMagnet']]
   ]);
   B('swiftLearn', '速悟', '速', '功能', 'common', null, '', [
-    ['修为获取 <b>+10%</b>', ['xp', 0.1]],
-    ['修为获取 <b>+20%</b>', ['xp', 0.1]],
-    ['圆满 · 升级额外获得一次三选一', ['flag', 'capExtraChoice']]
+    ['修为获取 **+{xp}%**', ['xp', 0.1]],
+    ['修为获取 **+{xp}%**', ['xp', 0.1]],
+    ['{cap}升级额外获得一次三选一', ['flag', 'capExtraChoice']]
   ]);
   B('relicHunter', '寻宝', '宝', '功能', 'rare', null, '', [
-    ['玄品与秘品权重 <b>+15%</b>', ['rarityBoost', 0.15]],
-    ['玄品与秘品权重 <b>+30%</b>', ['rarityBoost', 0.15]],
-    ['圆满 · 精英必掉遗物', ['flag', 'capEliteRelic']]
+    ['玄品与秘品权重 **+{rarityBoost}%**', ['rarityBoost', 0.15]],
+    ['玄品与秘品权重 **+{rarityBoost}%**', ['rarityBoost', 0.15]],
+    ['{cap}精英必掉遗物', ['flag', 'capEliteRelic']]
   ]);
   B('healer', '医者', '医', '功能', 'common', null, '', [
-    ['每秒回复 <b>+0.2</b>，治疗光点 <b>+1</b>', ['regen', 0.2], ['orbHeal', 1]],
-    ['每秒回复 <b>+0.4</b>', ['regen', 0.2]],
-    ['圆满 · 治疗光点额外回复', ['flag', 'capHealBoost']]
+    ['每秒回复 **+{regen}**，治疗光点 **+{orbHeal}**', ['regen', 0.2], ['orbHeal', 1]],
+    ['每秒回复 **+{regen}**', ['regen', 0.2]],
+    ['{cap}治疗光点额外回复', ['flag', 'capHealBoost']]
   ]);
   B('guardian', '护法', '护', '功能', 'rare', null, '', [
-    ['护盾 <b>+16</b>，护盾恢复 <b>+2/s</b>', ['shield', 16], ['shieldRegen', 2]],
-    ['护盾 <b>+16</b>', ['shield', 16]],
-    ['圆满 · 护盾破碎免疫 1 秒', ['flag', 'capShieldImmune']]
+    ['护盾 **+{shield}**，护盾恢复 **+{shieldRegen}/s**', ['shield', 16], ['shieldRegen', 2]],
+    ['护盾 **+{shield:op}**', ['shield', 16]],
+    ['{cap}护盾破碎免疫 {=1} 秒', ['flag', 'capShieldImmune']]
   ]);
   B('collector', '拾遗', '拾', '功能', 'common', null, '', [
-    ['拾取范围 <b>+20%</b>，修为获取 <b>+5%</b>', ['pickup', 0.2], ['xp', 0.05]],
-    ['拾取范围 <b>+40%</b>', ['pickup', 0.2]],
-    ['圆满 · 拾取时小概率获得遗物', ['flag', 'capOrbRelic']]
+    ['拾取范围 **+{pickup}%**，修为获取 **+{xp}%**', ['pickup', 0.2], ['xp', 0.05]],
+    ['拾取范围 **+{pickup}%**', ['pickup', 0.2]],
+    ['{cap}拾取时小概率获得遗物', ['flag', 'capOrbRelic']]
   ]);
   B('alchemist', '丹术', '丹', '功能', 'rare', null, '', [
-    ['气血上限 <b>+12</b>，每秒回复 <b>+0.2</b>', ['hp', 12], ['regen', 0.2]],
-    ['气血上限 <b>+24</b>', ['hp', 12]],
-    ['圆满 · 每章开始获得护盾', ['flag', 'capChapterShield']]
+    ['气血上限 **+{hp}**，每秒回复 **+{regen}**', ['hp', 12], ['regen', 0.2]],
+    ['气血上限 **+{hp}**', ['hp', 12]],
+    ['{cap}每章开始获得护盾', ['flag', 'capChapterShield']]
   ]);
   B('scout', '探路', '探', '功能', 'common', null, '', [
-    ['移速 <b>+4%</b>，拾取范围 <b>+15%</b>', ['speed', 0.04], ['pickup', 0.15]],
-    ['移速 <b>+8%</b>', ['speed', 0.04]],
-    ['圆满 · 首领出现时获得加速', ['flag', 'capBossHaste']]
+    ['移速 **+{speed}%**，拾取范围 **+{pickup}%**', ['speed', 0.04], ['pickup', 0.15]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}首领出现时获得加速', ['flag', 'capBossHaste']]
   ]);
   B('merchant', '商贾', '商', '功能', 'epic', null, '', [
-    ['修为获取 <b>+20%</b>，玄品秘品权重 <b>+25%</b>', ['xp', 0.2], ['rarityBoost', 0.25]]
+    ['修为获取 **+{xp}%**，玄品秘品权重 **+{rarityBoost}%**', ['xp', 0.2], ['rarityBoost', 0.25]]
   ]);
   B('ascetic', '苦修', '修', '功能', 'rare', null, '', [
-    ['气血上限 <b>+10</b>，修为获取 <b>+10%</b>', ['hp', 10], ['xp', 0.1]],
-    ['气血上限 <b>+20</b>', ['hp', 10]],
-    ['圆满 · 受伤后获得修为', ['flag', 'capHurtXp']]
+    ['气血上限 **+{hp}**，修为获取 **+{xp}%**', ['hp', 10], ['xp', 0.1]],
+    ['气血上限 **+{hp}**', ['hp', 10]],
+    ['{cap}受伤后获得修为', ['flag', 'capHurtXp']]
   ]);
 
   /* ---------- 通用 · 奇遇（10） ---------- */
   B('meteor', '天降', '陨', '奇遇', 'rare', null, '', [
-    ['所有伤害 <b>+8%</b>', ['dmg', 0.08]],
-    ['所有伤害 <b>+16%</b>', ['dmg', 0.08]],
-    ['圆满 · 每 20 秒天降陨石', ['flag', 'capMeteor']]
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['{cap}每 {=20} 秒天降陨石', ['flag', 'capMeteor']]
   ]);
   B('spring', '灵泉', '泉', '奇遇', 'common', null, '', [
-    ['每秒回复 <b>+0.3</b>', ['regen', 0.3]],
-    ['每秒回复 <b>+0.6</b>', ['regen', 0.3]],
-    ['圆满 · 气血低于 <b>40%</b> 时，回血速度翻倍', ['flag', 'capLowHpRegen']]
+    ['每秒回复 **+{regen}**', ['regen', 0.3]],
+    ['每秒回复 **+{regen}**', ['regen', 0.3]],
+    ['{cap}气血低于 **{=40}%** 时，回血速度翻倍', ['flag', 'capLowHpRegen']]
   ]);
   B('swordTomb', '剑冢遗风', '冢', '奇遇', 'rare', null, '', [
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 获得 2 柄环绕法剑', ['startOrbit']]
+    ['环绕法剑 **+{orbit}**', ['orbit', 1]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}获得 {=2} 柄环绕法剑', ['startOrbit']]
   ]);
   B('thunderPool', '雷池', '池', '奇遇', 'common', null, '', [
-    ['连锁天雷 <b>+1</b>', ['chain', 1]],
-    ['连锁天雷 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 每 30 秒引落天雷', ['flag', 'capPeriodicThunder']]
+    ['连锁天雷 **+{chain}**', ['chain', 1]],
+    ['连锁天雷 **+{chain:op}**', ['chain', 1]],
+    ['{cap}每 {=30} 秒引落天雷', ['flag', 'capPeriodicThunder']]
   ]);
   B('fireCave', '火窟', '窟', '奇遇', 'common', null, '', [
-    ['点燃几率 <b>+8%</b>', ['burn', 0.08]],
-    ['点燃几率 <b>+16%</b>', ['burn', 0.08]],
-    ['圆满 · 每 20 秒火焰新星', ['flag', 'capFireNova']]
+    ['点燃几率 **+{burn}%**', ['burn', 0.08]],
+    ['点燃几率 **+{burn}%**', ['burn', 0.08]],
+    ['{cap}每 {=20} 秒火焰新星', ['flag', 'capFireNova']]
   ]);
   B('iceField', '冰原', '冰', '奇遇', 'rare', null, '', [
-    ['减速 <b>+20%</b>', ['frost', 0.2]],
-    ['减速 <b>+40%</b>', ['frost', 0.2]],
-    ['圆满 · 每 20 秒释放冰环', ['flag', 'capIceRing']]
+    ['减速 **+{frost}%**', ['frost', 0.2]],
+    ['减速 **+{frost}%**', ['frost', 0.4]],
+    ['{cap}每 {=20} 秒释放冰环', ['flag', 'capIceRing']]
   ]);
   B('windCave', '风穴', '穴', '奇遇', 'common', null, '', [
-    ['移速 <b>+5%</b>', ['speed', 0.05]],
-    ['移速 <b>+10%</b>', ['speed', 0.05]],
-    ['圆满 · 每 20 秒击退周围妖物', ['flag', 'capWindBurst']]
+    ['移速 **+{speed}%**', ['speed', 0.05]],
+    ['移速 **+{speed}%**', ['speed', 0.05]],
+    ['{cap}每 {=20} 秒击退周围妖物', ['flag', 'capWindBurst']]
   ]);
   B('starfall', '星陨', '星', '奇遇', 'rare', null, '', [
-    ['爆炸范围 <b>+12%</b>', ['area', 0.12]],
-    ['爆炸范围 <b>+24%</b>', ['area', 0.12]],
-    ['圆满 · 每 25 秒星落', ['flag', 'capStarfall']]
+    ['爆炸范围 **+{area}%**', ['area', 0.12]],
+    ['爆炸范围 **+{area}%**', ['area', 0.12]],
+    ['{cap}每 {=25} 秒星落', ['flag', 'capStarfall']]
   ]);
   B('ancient', '古缘', '古', '奇遇', 'epic', null, '', [
-    ['所有伤害 <b>+12%</b>，气血上限 <b>+20</b>', ['dmg', 0.12], ['hp', 20]]
+    ['所有伤害 **+{dmg}%**，气血上限 **+{hp}**', ['dmg', 0.12], ['hp', 20]]
   ]);
   B('karma', '因果', '因', '奇遇', 'rare', null, '', [
-    ['吸血 <b>+1.5%</b>，修为获取 <b>+6%</b>', ['lifesteal', 0.015], ['xp', 0.06]],
-    ['吸血 <b>+3%</b>', ['lifesteal', 0.015]],
-    ['圆满 · 击杀有概率回复气血', ['flag', 'capKillHealChance']]
+    ['吸血 **+{lifesteal}%**，修为获取 **+{xp}%**', ['lifesteal', 0.015], ['xp', 0.06]],
+    ['吸血 **+{lifesteal}%**', ['lifesteal', 0.015]],
+    ['{cap}击杀有概率回复气血', ['flag', 'capKillHealChance']]
   ]);
   B('bloodBead', '血珠', '珠', '奇遇', 'rare', null, '', [
-    ['击杀有 <b>15%</b> 概率掉落血珠（回复 <b>5%</b> 最大气血）', ['beadDrop', 0.15], ['beadHeal', 0.05]],
-    ['掉落概率提升至 <b>25%</b>', ['beadDrop', 0.10]],
-    ['圆满 · 血珠额外给予 <b>8</b> 点护盾', ['bloodBeadShield', 8]]
+    ['击杀有 **{beadDrop}%** 概率掉落血珠（回复 **{beadHeal}%** 最大气血）', ['beadDrop', 0.15], ['beadHeal', 0.05]],
+    ['掉落概率提升至 **{beadDrop}%**', ['beadDrop', 0.10]],
+    ['{cap}血珠额外给予 **{bloodBeadShield}** 点护盾', ['bloodBeadShield', 8]]
   ]);
 
   /* ---------- 剑修 · 飞剑（10） ---------- */
   B('sampleTiered', '试锋', '试', '攻伐', 'common', 'sword', '飞剑', [
-    ['所有伤害 <b>+6%</b>', ['dmg', 0.06]],
-    ['所有伤害 <b>+12%</b>，暴击率 <b>+4%</b>', ['dmg', 0.06], ['crit', 0.04]],
-    ['圆满 · 暴击时额外弹射一道剑气', ['flag', 'sampleCapstone']]
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['所有伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['dmg', 0.06], ['crit', 0.04]],
+    ['{cap}暴击时额外弹射一道剑气', ['flag', 'sampleCapstone']]
   ]);
   B('fly01', '穿云', '穿', '攻伐', 'common', 'sword', '飞剑', [
-    ['伤害 <b>+6%</b>，飞剑速度 <b>+6%</b>', ['dmg', 0.06], ['projSpeed', 0.06]],
-    ['伤害 <b>+12%</b>', ['dmg', 0.06]],
-    ['圆满 · 飞剑命中后弹射一道剑气', ['flag', 'capSwordEcho']]
+    ['伤害 **+{dmg}%**，飞剑速度 **+{projSpeed}%**', ['dmg', 0.06], ['projSpeed', 0.06]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}飞剑命中后弹射一道剑气', ['flag', 'capSwordEcho']]
   ]);
   B('fly02', '追风', '追', '身法', 'common', 'sword', '飞剑', [
-    ['出招间隔 <b>-5%</b>', ['atkSpd', 0.05]],
-    ['出招间隔 <b>-10%</b>', ['atkSpd', 0.05]],
-    ['圆满 · 飞剑自动追踪妖物', ['flag', 'capSwordHoming']]
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['{cap}飞剑自动追踪妖物', ['flag', 'capSwordHoming']]
   ]);
   B('fly03', '双锋', '双', '攻伐', 'rare', 'sword', '飞剑', [
-    ['每次出手额外发射 <b>1</b> 柄飞剑', ['extraShots', 1]],
-    ['额外飞剑 <b>+1</b>', ['extraShots', 1]],
-    ['圆满 · 每第 3 次攻击三连发', ['flag', 'capTripleShot']]
+    ['每次出手额外发射 **{extraShots}** 柄飞剑', ['extraShots', 1]],
+    ['额外飞剑 **+{extraShots:op}**', ['extraShots', 1]],
+    ['{cap}每第 {=3} 次攻击三连发', ['flag', 'capTripleShot']]
   ]);
   B('fly04', '破空', '破', '攻伐', 'rare', 'sword', '飞剑', [
-    ['贯穿 <b>+1</b>，飞剑速度 <b>+10%</b>', ['pierce', 1], ['projSpeed', 0.1]],
-    ['贯穿 <b>+1</b>', ['pierce', 1]],
-    ['圆满 · 穿透后的飞剑回返', ['flag', 'capSwordReturn']]
+    ['贯穿 **+{pierce}**，飞剑速度 **+{projSpeed}%**', ['pierce', 1], ['projSpeed', 0.1]],
+    ['贯穿 **+{pierce:op}**', ['pierce', 1]],
+    ['{cap}穿透后的飞剑回返', ['flag', 'capSwordReturn']]
   ]);
   B('fly05', '锐金', '锐', '攻伐', 'common', 'sword', '飞剑', [
-    ['暴击率 <b>+3%</b>，伤害 <b>+4%</b>', ['crit', 0.03], ['dmg', 0.04]],
-    ['暴击率 <b>+6%</b>', ['crit', 0.03]],
-    ['圆满 · 飞剑暴击额外弹射', ['flag', 'capSwordCritEcho']]
+    ['暴击率 **+{crit}%**，伤害 **+{dmg}%**', ['crit', 0.03], ['dmg', 0.04]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}飞剑暴击额外弹射', ['flag', 'capSwordCritEcho']]
   ]);
   B('fly06', '流云', '流', '身法', 'common', 'sword', '飞剑', [
-    ['移速 <b>+4%</b>，出招间隔 <b>-4%</b>', ['speed', 0.04], ['atkSpd', 0.04]],
-    ['移速 <b>+8%</b>', ['speed', 0.04]],
-    ['圆满 · 移动时飞剑伤害 <b>+20%</b>', ['flag', 'capMoveSword']]
+    ['移速 **+{speed}%**，出招间隔 **-{atkSpd}%**', ['speed', 0.04], ['atkSpd', 0.04]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}移动时飞剑伤害 **+{=20}%**', ['flag', 'capMoveSword']]
   ]);
   B('fly07', '星驰', '星', '攻伐', 'rare', 'sword', '飞剑', [
-    ['飞剑速度 <b>+12%</b>', ['projSpeed', 0.12]],
-    ['飞剑速度 <b>+24%</b>', ['projSpeed', 0.12]],
-    ['圆满 · 飞剑命中生成星芒爆炸', ['flag', 'capSwordExplode']]
+    ['飞剑速度 **+{projSpeed}%**', ['projSpeed', 0.12]],
+    ['飞剑速度 **+{projSpeed}%**', ['projSpeed', 0.12]],
+    ['{cap}飞剑命中生成星芒爆炸', ['flag', 'capSwordExplode']]
   ]);
   B('fly08', '剑雨', '雨', '功法', 'epic', 'sword', '飞剑', [
-    ['每 <b>6</b> 秒自动降下一阵剑雨', ['swordRain', 6]]
+    ['每 **{swordRain}** 秒自动降下一阵剑雨', ['swordRain', 6]]
   ]);
   B('fly09', '万刃', '刃', '攻伐', 'rare', 'sword', '飞剑', [
-    ['额外飞剑 <b>+1</b>，速度 <b>+8%</b>', ['extraShots', 1], ['projSpeed', 0.08]],
-    ['额外飞剑 <b>+1</b>', ['extraShots', 1]],
-    ['圆满 · 每 5 次攻击发射剑雨', ['flag', 'capSwordRain']]
+    ['额外飞剑 **+{extraShots}**，速度 **+{projSpeed}%**', ['extraShots', 1], ['projSpeed', 0.08]],
+    ['额外飞剑 **+{extraShots:op}**', ['extraShots', 1]],
+    ['{cap}每 {=5} 次攻击发射剑雨', ['flag', 'capSwordRain']]
   ]);
 
   /* ---------- 剑修 · 剑阵（10） ---------- */
   B('array01', '环阵', '环', '术法', 'common', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑伤害 <b>+50%</b>', ['flag', 'capOrbitDamage']]
+    ['环绕法剑 **+{orbit}**', ['orbit', 1]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑伤害 **+{=50}%**', ['flag', 'capOrbitDamage']]
   ]);
   B('array02', '守阵', '守', '体魄', 'common', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，护盾 <b>+8</b>', ['orbit', 1], ['shield', 8]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑格挡子弹', ['flag', 'capOrbitBlock']]
+    ['环绕法剑 **+{orbit}**，护盾 **+{shield}**', ['orbit', 1], ['shield', 8]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑格挡子弹', ['flag', 'capOrbitBlock']]
   ]);
   B('array03', '杀阵', '杀', '攻伐', 'rare', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，伤害 <b>+5%</b>', ['orbit', 1], ['dmg', 0.05]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑可以暴击', ['flag', 'capOrbitCrit']]
+    ['环绕法剑 **+{orbit}**，伤害 **+{dmg}%**', ['orbit', 1], ['dmg', 0.05]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑可以暴击', ['flag', 'capOrbitCrit']]
   ]);
   B('array04', '困阵', '困', '术法', 'rare', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，减速光环 <b>15%</b>', ['orbit', 1], ['slowAura', 0.15]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑命中减速', ['flag', 'capOrbitSlow']]
+    ['环绕法剑 **+{orbit}**，减速光环 **{slowAura}%**', ['orbit', 1], ['slowAura', 0.15]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑命中减速', ['flag', 'capOrbitSlow']]
   ]);
   B('array05', '剑轮', '轮', '术法', 'common', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 额外获得 2 柄环绕法剑', ['orbit', 2], ['flag', 'capOrbitBoost']]
+    ['环绕法剑 **+{orbit}**', ['orbit', 1]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}额外获得 {orbit:op} 柄环绕法剑', ['orbit', 2]]
   ]);
   B('array06', '阵眼', '眼', '功法', 'common', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，功法冷却 <b>-4%</b>', ['orbit', 1], ['skillCd', 0.04]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑发射飞剑', ['flag', 'capOrbitShot']]
+    ['环绕法剑 **+{orbit}**，功法冷却 **-{skillCd}%**', ['orbit', 1], ['skillCd', 0.04]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑发射飞剑', ['flag', 'capOrbitShot']]
   ]);
   B('array07', '天罗', '罗', '术法', 'rare', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，爆炸范围 <b>+8%</b>', ['orbit', 1], ['area', 0.08]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑命中爆炸', ['flag', 'capOrbitExplode']]
+    ['环绕法剑 **+{orbit}**，爆炸范围 **+{area}%**', ['orbit', 1], ['area', 0.08]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑命中爆炸', ['flag', 'capOrbitExplode']]
   ]);
   B('array08', '地网', '网', '身法', 'common', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，移速 <b>+3%</b>', ['orbit', 1], ['speed', 0.03]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑命中击退', ['flag', 'capOrbitKnock']]
+    ['环绕法剑 **+{orbit}**，移速 **+{speed}%**', ['orbit', 1], ['speed', 0.03]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑命中击退', ['flag', 'capOrbitKnock']]
   ]);
   B('array09', '万剑阵', '万', '术法', 'epic', 'sword', '剑阵', [
-    ['环绕法剑 <b>+2</b>，伤害 <b>+8%</b>', ['orbit', 2], ['dmg', 0.08]]
+    ['环绕法剑 **+{orbit}**，伤害 **+{dmg}%**', ['orbit', 2], ['dmg', 0.08]]
   ]);
   B('array10', '剑域', '域', '体魄', 'rare', 'sword', '剑阵', [
-    ['环绕法剑 <b>+1</b>，护盾 <b>+12</b>', ['orbit', 1], ['shield', 12]],
-    ['环绕法剑 <b>+1</b>', ['orbit', 1]],
-    ['圆满 · 环绕法剑命中回复气血', ['flag', 'capOrbitHeal']]
+    ['环绕法剑 **+{orbit}**，护盾 **+{shield}**', ['orbit', 1], ['shield', 12]],
+    ['环绕法剑 **+{orbit:op}**', ['orbit', 1]],
+    ['{cap}环绕法剑命中回复气血', ['flag', 'capOrbitHeal']]
   ]);
 
   /* ---------- 剑修 · 剑气（10） ---------- */
   B('pierce', '剑气长虹', '贯', '攻伐', 'rare', 'sword', '剑气', [
-    ['飞剑贯穿 <b>+1</b>，飞行速度 <b>+10%</b>', ['pierce', 1], ['projSpeed', 0.1]],
-    ['飞剑贯穿 <b>+1</b>', ['pierce', 1]],
-    ['圆满 · 穿透飞剑回返', ['flag', 'capSwordReturn']]
+    ['飞剑贯穿 **+{pierce}**，飞行速度 **+{projSpeed}%**', ['pierce', 1], ['projSpeed', 0.1]],
+    ['飞剑贯穿 **+{pierce:op}**', ['pierce', 1]],
+    ['{cap}穿透飞剑回返', ['flag', 'capSwordReturn']]
   ]);
   B('qi01', '裂空', '裂', '攻伐', 'common', 'sword', '剑气', [
-    ['伤害 <b>+6%</b>，暴击率 <b>+2%</b>', ['dmg', 0.06], ['crit', 0.02]],
-    ['伤害 <b>+12%</b>', ['dmg', 0.06]],
-    ['圆满 · 命中产生剑气', ['flag', 'capSwordQi']]
+    ['伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['dmg', 0.06], ['crit', 0.02]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}命中时 **{=25}%** 概率产生剑气', ['flag', 'capRiftQi']]
   ]);
   B('qi02', '断岳', '断', '攻伐', 'common', 'sword', '剑气', [
-    ['所有伤害 <b>+8%</b>', ['dmg', 0.08]],
-    ['所有伤害 <b>+16%</b>', ['dmg', 0.08]],
-    ['圆满 · 对满血目标伤害 <b>+30%</b>', ['firstHit', 0.3]]
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['所有伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['{cap}对满血目标伤害 **+{firstHit}%**', ['firstHit', 0.3]]
   ]);
   B('qi03', '追命', '命', '攻伐', 'rare', 'sword', '剑气', [
-    ['暴击率 <b>+4%</b>', ['crit', 0.04]],
-    ['暴击率 <b>+8%</b>', ['crit', 0.04]],
-    ['圆满 · 暴击弹射剑气', ['flag', 'capCritSword']]
+    ['暴击率 **+{crit}%**', ['crit', 0.04]],
+    ['暴击率 **+{crit}%**', ['crit', 0.04]],
+    ['{cap}暴击弹射剑气', ['flag', 'capCritSword']]
   ]);
   B('qi04', '无形', '无', '攻伐', 'rare', 'sword', '剑气', [
-    ['飞剑速度 <b>+10%</b>，贯穿 <b>+1</b>', ['projSpeed', 0.1], ['pierce', 1]],
-    ['贯穿 <b>+1</b>', ['pierce', 1]],
-    ['圆满 · 飞剑飞行时不会触发接触伤害', ['flag', 'capPhaseSword']]
+    ['飞剑速度 **+{projSpeed}%**，贯穿 **+{pierce}**', ['projSpeed', 0.1], ['pierce', 1]],
+    ['贯穿 **+{pierce:op}**', ['pierce', 1]],
+    ['{cap}飞剑飞行时不会触发接触伤害', ['flag', 'capPhaseSword']]
   ]);
   B('qi05', '斩月', '月', '术法', 'common', 'sword', '剑气', [
-    ['爆炸范围 <b>+10%</b>', ['area', 0.1]],
-    ['爆炸范围 <b>+20%</b>', ['area', 0.1]],
-    ['圆满 · 飞剑命中爆炸', ['flag', 'capSwordExplode']]
+    ['爆炸范围 **+{area}%**', ['area', 0.1]],
+    ['爆炸范围 **+{area}%**', ['area', 0.1]],
+    ['{cap}飞剑命中爆炸', ['flag', 'capSwordExplode']]
   ]);
   B('qi06', '寒芒', '寒', '术法', 'common', 'sword', '剑气', [
-    ['减速 <b>+15%</b>，伤害 <b>+4%</b>', ['frost', 0.15], ['dmg', 0.04]],
-    ['减速 <b>+30%</b>', ['frost', 0.15]],
-    ['圆满 · 飞剑冻结目标', ['flag', 'capSwordFreeze']]
+    ['减速 **+{frost}%**，伤害 **+{dmg}%**', ['frost', 0.15], ['dmg', 0.04]],
+    ['减速 **+{frost}%**', ['frost', 0.3]],
+    ['{cap}飞剑冻结目标', ['flag', 'capSwordFreeze']]
   ]);
   B('qi07', '焚锋', '焚', '术法', 'rare', 'sword', '剑气', [
-    ['点燃 <b>+10%</b>，伤害 <b>+4%</b>', ['burn', 0.1], ['dmg', 0.04]],
-    ['点燃 <b>+20%</b>', ['burn', 0.1]],
-    ['圆满 · 飞剑点燃目标', ['flag', 'capSwordBurn']]
+    ['点燃 **+{burn}%**，伤害 **+{dmg}%**', ['burn', 0.1], ['dmg', 0.04]],
+    ['点燃 **+{burn}%**', ['burn', 0.1]],
+    ['{cap}飞剑点燃目标', ['flag', 'capSwordBurn']]
   ]);
   B('qi08', '雷切', '雷', '功法', 'epic', 'sword', '剑气', [
-    ['连锁 <b>+1</b>，所有伤害 <b>+8%</b>', ['chain', 1], ['dmg', 0.08]]
+    ['连锁 **+{chain}**，所有伤害 **+{dmg}%**', ['chain', 1], ['dmg', 0.08]]
   ]);
   B('qi09', '归一', '一', '攻伐', 'rare', 'sword', '剑气', [
-    ['伤害 <b>+10%</b>，出招间隔 <b>+3%</b>', ['dmg', 0.1], ['atkSpd', -0.03]],
-    ['伤害 <b>+20%</b>', ['dmg', 0.1]],
-    ['圆满 · 每第 8 击释放巨型剑气', ['flag', 'capGreatSword']]
+    ['伤害 **+{dmg}%**，出招间隔 **+{atkSpd}%**', ['dmg', 0.1], ['atkSpd', -0.03]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.1]],
+    ['{cap}每第 {=8} 击释放巨型剑气', ['flag', 'capGreatSword']]
   ]);
 
   /* ---------- 剑修 · 脉内通用（10） ---------- */
   B('swordGen01', '剑心', '心', '攻伐', 'common', 'sword', '', [
-    ['伤害 <b>+5%</b>，暴击率 <b>+2%</b>', ['dmg', 0.05], ['crit', 0.02]],
-    ['伤害 <b>+10%</b>', ['dmg', 0.05]],
-    ['圆满 · 剑修伤害 <b>+10%</b>', ['flag', 'capSwordMastery']]
+    ['伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['dmg', 0.05], ['crit', 0.02]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.05]],
+    ['{cap}剑修伤害 **+{=10}%**', ['flag', 'capSwordMastery']]
   ]);
   B('swordDrink', '剑饮', '饮', '体魄', 'rare', 'sword', '', [
-    ['击杀回复 <b>0.5%</b> 最大气血，飞剑伤害 <b>+4%</b>', ['killHeal', 0.005], ['swordDmg', 0.04]],
-    ['击杀回复 <b>1%</b> 最大气血', ['killHeal', 0.005]],
-    ['圆满 · 飞剑命中有 <b>10%</b> 概率回复 <b>0.5%</b> 最大气血', ['swordDrinkLeechChance', 0.1], ['swordDrinkLeechHeal', 0.005]]
+    ['击杀回复 **{killHeal}%** 最大气血，飞剑伤害 **+{swordDmg}%**', ['killHeal', 0.005], ['swordDmg', 0.04]],
+    ['击杀回复 **{killHeal}%** 最大气血', ['killHeal', 0.005]],
+    ['{cap}飞剑命中有 **{swordDrinkLeechChance}%** 概率回复 **{swordDrinkLeechHeal}%** 最大气血', ['swordDrinkLeechChance', 0.1], ['swordDrinkLeechHeal', 0.005]]
   ]);
   B('swordGen03', '剑步', '步', '身法', 'common', 'sword', '', [
-    ['移速 <b>+4%</b>，闪避冷却 <b>-4%</b>', ['speed', 0.04], ['dashCd', 0.04]],
-    ['移速 <b>+8%</b>', ['speed', 0.04]],
-    ['圆满 · 闪避后飞剑伤害 <b>+30%</b>', ['flag', 'capSwordDash']]
+    ['移速 **+{speed}%**，闪避冷却 **-{dashCd}%**', ['speed', 0.04], ['dashCd', 0.04]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}闪避后飞剑伤害 **+{=30}%**', ['flag', 'capSwordDash']]
   ]);
   B('swordGen04', '剑意', '意', '攻伐', 'rare', 'sword', '', [
-    ['伤害 <b>+7%</b>', ['dmg', 0.07]],
-    ['伤害 <b>+14%</b>', ['dmg', 0.07]],
-    ['圆满 · 击杀叠加剑意', ['flag', 'capSwordKillStack']]
+    ['伤害 **+{dmg}%**', ['dmg', 0.07]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.07]],
+    ['{cap}击杀叠加剑意', ['flag', 'capSwordKillStack']]
   ]);
   B('swordGen05', '剑胆', '胆', '心法', 'common', 'sword', '', [
-    ['暴击率 <b>+3%</b>，气血 <b>+8</b>', ['crit', 0.03], ['hp', 8]],
-    ['暴击率 <b>+6%</b>', ['crit', 0.03]],
-    ['圆满 · 低血时暴击率 <b>+20%</b>', ['flag', 'capSwordLowCrit']]
+    ['暴击率 **+{crit}%**，气血 **+{hp}**', ['crit', 0.03], ['hp', 8]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}低血时暴击率 **+{=20}%**', ['flag', 'capSwordLowCrit']]
   ]);
   B('swordGen06', '剑律', '律', '身法', 'rare', 'sword', '', [
-    ['出招间隔 <b>-5%</b>', ['atkSpd', 0.05]],
-    ['出招间隔 <b>-10%</b>', ['atkSpd', 0.05]],
-    ['圆满 · 连续攻击逐渐加速', ['flag', 'capSwordRamp']]
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['{cap}连续攻击逐渐加速', ['flag', 'capSwordRamp']]
   ]);
   B('swordGen07', '剑罡', '罡', '体魄', 'common', 'sword', '', [
-    ['护盾 <b>+10</b>，伤害 <b>+3%</b>', ['shield', 10], ['dmg', 0.03]],
-    ['护盾 <b>+20</b>', ['shield', 10]],
-    ['圆满 · 有护盾时伤害 <b>+15%</b>', ['flag', 'capShieldDamage']]
+    ['护盾 **+{shield}**，伤害 **+{dmg}%**', ['shield', 10], ['dmg', 0.03]],
+    ['护盾 **+{shield}**', ['shield', 10]],
+    ['{cap}有护盾时伤害 **+{=15}%**', ['flag', 'capSwordShieldDamage']]
   ]);
   B('swordGen08', '剑魄', '魄', '体魄', 'rare', 'sword', '', [
-    ['吸血 <b>+1%</b>，伤害 <b>+4%</b>', ['lifesteal', 0.01], ['dmg', 0.04]],
-    ['吸血 <b>+2%</b>', ['lifesteal', 0.01]],
-    ['圆满 · 击杀回复剑气', ['flag', 'capSwordKillHeal']]
+    ['吸血 **+{lifesteal}%**，伤害 **+{dmg}%**', ['lifesteal', 0.01], ['dmg', 0.04]],
+    ['吸血 **+{lifesteal}%**', ['lifesteal', 0.01]],
+    ['{cap}击杀回复剑气', ['flag', 'capSwordKillHeal']]
   ]);
   B('swordGen09', '剑道', '道', '攻伐', 'epic', 'sword', '', [
-    ['伤害 <b>+10%</b>，暴击率 <b>+5%</b>', ['dmg', 0.1], ['crit', 0.05]]
+    ['伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['dmg', 0.1], ['crit', 0.05]]
   ]);
   B('swordGen10', '剑劫', '劫', '功法', 'rare', 'sword', '', [
-    ['伤害 <b>+6%</b>，功法冷却 <b>-4%</b>', ['dmg', 0.06], ['skillCd', 0.04]],
-    ['伤害 <b>+12%</b>', ['dmg', 0.06]],
-    ['圆满 · 释放功法后飞剑强化', ['flag', 'capSwordSkill']]
+    ['伤害 **+{dmg}%**，功法冷却 **-{skillCd}%**', ['dmg', 0.06], ['skillCd', 0.04]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}释放功法后飞剑强化', ['flag', 'capSwordSkill']]
   ]);
 
   /* ---------- 符修 · 爆符（10） ---------- */
   B('boom01', '爆炎', '爆', '术法', 'common', 'talisman', '爆符', [
-    ['爆炸范围 <b>+8%</b>，伤害 <b>+4%</b>', ['area', 0.08], ['dmg', 0.04]],
-    ['爆炸范围 <b>+16%</b>', ['area', 0.08]],
-    ['圆满 · 爆炸留下火场', ['flag', 'capExplodeField']]
+    ['爆炸范围 **+{area}%**，伤害 **+{dmg}%**', ['area', 0.08], ['dmg', 0.04]],
+    ['爆炸范围 **+{area}%**', ['area', 0.08]],
+    ['{cap}爆炸留下火场', ['flag', 'capExplodeField']]
   ]);
   B('boom02', '连环', '连', '术法', 'common', 'talisman', '爆符', [
-    ['攻击有 <b>8%</b> 几率引发爆炸', ['explode', 0.08]],
-    ['爆炸几率 <b>+8%</b>', ['explode', 0.08]],
-    ['圆满 · 爆炸可以连锁', ['flag', 'capExplodeChain']]
+    ['攻击有 **{explode}%** 几率引发爆炸', ['explode', 0.08]],
+    ['爆炸几率 **+{explode:op}%**', ['explode', 0.08]],
+    ['{cap}爆炸可以连锁', ['flag', 'capExplodeChain']]
   ]);
   B('boom03', '震天', '震', '术法', 'rare', 'talisman', '爆符', [
-    ['爆炸范围 <b>+12%</b>', ['area', 0.12]],
-    ['爆炸范围 <b>+24%</b>', ['area', 0.12]],
-    ['圆满 · 爆炸击退妖物', ['flag', 'capExplodeKnock']]
+    ['爆炸范围 **+{area}%**', ['area', 0.12]],
+    ['爆炸范围 **+{area}%**', ['area', 0.12]],
+    ['{cap}爆炸击退妖物', ['flag', 'capExplodeKnock']]
   ]);
   B('boom04', '焚尽', '焚', '术法', 'common', 'talisman', '爆符', [
-    ['点燃 <b>+10%</b>，爆炸范围 <b>+6%</b>', ['burn', 0.1], ['area', 0.06]],
-    ['点燃 <b>+20%</b>', ['burn', 0.1]],
-    ['圆满 · 爆炸点燃目标', ['flag', 'capExplodeBurn']]
+    ['点燃 **+{burn}%**，爆炸范围 **+{area}%**', ['burn', 0.1], ['area', 0.06]],
+    ['点燃 **+{burn}%**', ['burn', 0.1]],
+    ['{cap}爆炸点燃目标', ['flag', 'capExplodeBurn']]
   ]);
   B('boom05', '碎星', '碎', '攻伐', 'rare', 'talisman', '爆符', [
-    ['暴击率 <b>+3%</b>，爆炸范围 <b>+8%</b>', ['crit', 0.03], ['area', 0.08]],
-    ['暴击率 <b>+6%</b>', ['crit', 0.03]],
-    ['圆满 · 爆炸可以暴击', ['flag', 'capExplodeCrit']]
+    ['暴击率 **+{crit}%**，爆炸范围 **+{area}%**', ['crit', 0.03], ['area', 0.08]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}爆炸可以暴击', ['flag', 'capExplodeCrit']]
   ]);
   B('boom06', '火雨', '雨', '术法', 'common', 'talisman', '爆符', [
-    ['爆炸范围 <b>+8%</b>，点燃 <b>+6%</b>', ['area', 0.08], ['burn', 0.06]],
-    ['爆炸范围 <b>+16%</b>', ['area', 0.08]],
-    ['圆满 · 每 15 秒降下火雨', ['flag', 'capFireRain']]
+    ['爆炸范围 **+{area}%**，点燃 **+{burn}%**', ['area', 0.08], ['burn', 0.06]],
+    ['爆炸范围 **+{area}%**', ['area', 0.08]],
+    ['{cap}每 {=15} 秒降下火雨', ['flag', 'capFireRain']]
   ]);
   B('boom07', '熔核', '核', '攻伐', 'rare', 'talisman', '爆符', [
-    ['伤害 <b>+6%</b>，爆炸范围 <b>+8%</b>', ['dmg', 0.06], ['area', 0.08]],
-    ['伤害 <b>+12%</b>', ['dmg', 0.06]],
-    ['圆满 · 爆炸中心造成双倍伤害', ['flag', 'capExplodeCenter']]
+    ['伤害 **+{dmg}%**，爆炸范围 **+{area}%**', ['dmg', 0.06], ['area', 0.08]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}爆炸中心造成双倍伤害', ['flag', 'capExplodeCenter']]
   ]);
   B('boom08', '轰雷', '轰', '术法', 'common', 'talisman', '爆符', [
-    ['爆炸范围 <b>+8%</b>，连锁 <b>+1</b>', ['area', 0.08], ['chain', 1]],
-    ['爆炸范围 <b>+16%</b>', ['area', 0.08]],
-    ['圆满 · 爆炸引落天雷', ['flag', 'capExplodeChainLightning']]
+    ['爆炸范围 **+{area}%**，连锁 **+{chain}**', ['area', 0.08], ['chain', 1]],
+    ['爆炸范围 **+{area}%**', ['area', 0.08]],
+    ['{cap}爆炸引落天雷', ['flag', 'capExplodeChainLightning']]
   ]);
   B('boom09', '天崩', '崩', '术法', 'epic', 'talisman', '爆符', [
-    ['爆炸范围 <b>+18%</b>，伤害 <b>+8%</b>', ['area', 0.18], ['dmg', 0.08]]
+    ['爆炸范围 **+{area}%**，伤害 **+{dmg}%**', ['area', 0.18], ['dmg', 0.08]]
   ]);
   B('boom10', '地裂', '裂', '术法', 'rare', 'talisman', '爆符', [
-    ['爆炸范围 <b>+10%</b>，减速光环 <b>10%</b>', ['area', 0.1], ['slowAura', 0.1]],
-    ['爆炸范围 <b>+20%</b>', ['area', 0.1]],
-    ['圆满 · 爆炸减速目标', ['flag', 'capExplodeSlow']]
+    ['爆炸范围 **+{area}%**，减速光环 **{slowAura}%**', ['area', 0.1], ['slowAura', 0.1]],
+    ['爆炸范围 **+{area}%**', ['area', 0.1]],
+    ['{cap}爆炸减速目标', ['flag', 'capExplodeSlow']]
   ]);
 
   /* ---------- 符修 · 冰符（10） ---------- */
   B('ice01', '寒霜', '寒', '术法', 'common', 'talisman', '冰符', [
-    ['减速 <b>+15%</b>', ['frost', 0.15]],
-    ['减速 <b>+30%</b>', ['frost', 0.15]],
-    ['圆满 · 冰爆冻结目标', ['flag', 'capFrostFreeze']]
+    ['减速 **+{frost}%**', ['frost', 0.15]],
+    ['减速 **+{frost}%**', ['frost', 0.3]],
+    ['{cap}冰爆冻结目标', ['flag', 'capFrostFreeze']]
   ]);
   B('ice02', '冰甲', '甲', '体魄', 'common', 'talisman', '冰符', [
-    ['护盾 <b>+10</b>，减速 <b>+10%</b>', ['shield', 10], ['frost', 0.1]],
-    ['护盾 <b>+20</b>', ['shield', 10]],
-    ['圆满 · 护盾破碎释放冰环', ['flag', 'capShieldFrost']]
+    ['护盾 **+{shield}**，减速 **+{frost}%**', ['shield', 10], ['frost', 0.1]],
+    ['护盾 **+{shield}**', ['shield', 10]],
+    ['{cap}护盾破碎释放冰环', ['flag', 'capShieldFrost']]
   ]);
   B('ice03', '霜刃', '刃', '攻伐', 'rare', 'talisman', '冰符', [
-    ['减速 <b>+20%</b>，伤害 <b>+4%</b>', ['frost', 0.2], ['dmg', 0.04]],
-    ['减速 <b>+40%</b>', ['frost', 0.2]],
-    ['圆满 · 冰冻目标受伤 <b>+20%</b>', ['flag', 'capFrostDamage']]
+    ['减速 **+{frost}%**，伤害 **+{dmg}%**', ['frost', 0.2], ['dmg', 0.04]],
+    ['减速 **+{frost}%**', ['frost', 0.4]],
+    ['{cap}冰冻目标受伤 **+{=20}%**', ['flag', 'capFrostDamage']]
   ]);
   B('ice04', '冰封', '封', '术法', 'rare', 'talisman', '冰符', [
-    ['攻击有 <b>12%</b> 几率引发冰爆', ['frostNova', 0.12]],
-    ['冰爆几率 <b>+12%</b>', ['frostNova', 0.12]],
-    ['圆满 · 冰环范围 <b>+50%</b>', ['flag', 'capFrostNovaBoost']]
+    ['攻击有 **{frostNova}%** 几率引发冰爆', ['frostNova', 0.12]],
+    ['冰爆几率 **+{frostNova:op}%**', ['frostNova', 0.12]],
+    ['{cap}冰环范围 **+{=50}%**', ['flag', 'capFrostNovaBoost']]
   ]);
   B('ice05', '雪落', '雪', '术法', 'common', 'talisman', '冰符', [
-    ['减速 <b>+10%</b>，爆炸范围 <b>+6%</b>', ['frost', 0.1], ['area', 0.06]],
-    ['减速 <b>+20%</b>', ['frost', 0.1]],
-    ['圆满 · 每 20 秒降下暴雪', ['flag', 'capBlizzard']]
+    ['减速 **+{frost}%**，爆炸范围 **+{area}%**', ['frost', 0.1], ['area', 0.06]],
+    ['减速 **+{frost}%**', ['frost', 0.2]],
+    ['{cap}每 {=20} 秒降下暴雪', ['flag', 'capBlizzard']]
   ]);
   B('ice06', '寒心', '心', '体魄', 'common', 'talisman', '冰符', [
-    ['减速 <b>+10%</b>，气血 <b>+8</b>', ['frost', 0.1], ['hp', 8]],
-    ['减速 <b>+20%</b>', ['frost', 0.1]],
-    ['圆满 · 冰冻妖物死亡回复气血', ['flag', 'capFrostHeal']]
+    ['减速 **+{frost}%**，气血 **+{hp}**', ['frost', 0.1], ['hp', 8]],
+    ['减速 **+{frost}%**', ['frost', 0.2]],
+    ['{cap}冰冻妖物死亡回复气血', ['flag', 'capFrostHeal']]
   ]);
   B('ice07', '霜甲', '霜', '体魄', 'rare', 'talisman', '冰符', [
-    ['护盾 <b>+14</b>，减速 <b>+10%</b>', ['shield', 14], ['frost', 0.1]],
-    ['护盾 <b>+28</b>', ['shield', 14]],
-    ['圆满 · 受击冰冻攻击者', ['flag', 'capFrostThorns']]
+    ['护盾 **+{shield}**，减速 **+{frost}%**', ['shield', 14], ['frost', 0.1]],
+    ['护盾 **+{shield}**', ['shield', 14]],
+    ['{cap}受击冰冻攻击者', ['flag', 'capFrostThorns']]
   ]);
   B('ice08', '冰狱', '狱', '术法', 'rare', 'talisman', '冰符', [
-    ['冰爆几率 <b>+10%</b>，范围 <b>+8%</b>', ['frostNova', 0.1], ['area', 0.08]],
-    ['冰爆几率 <b>+10%</b>', ['frostNova', 0.1]],
-    ['圆满 · 冰爆留下持续冰狱', ['flag', 'capFrostField']]
+    ['冰爆几率 **+{frostNova}%**，范围 **+{area}%**', ['frostNova', 0.1], ['area', 0.08]],
+    ['冰爆几率 **+{frostNova:op}%**', ['frostNova', 0.1]],
+    ['{cap}冰爆留下持续冰狱', ['flag', 'capFrostField']]
   ]);
   B('ice09', '玄冰', '玄', '术法', 'epic', 'talisman', '冰符', [
-    ['减速 <b>+30%</b>，爆炸范围 <b>+12%</b>', ['frost', 0.3], ['area', 0.12]]
+    ['减速 **+{frost}%**，爆炸范围 **+{area}%**', ['frost', 0.3], ['area', 0.12]]
   ]);
   B('ice10', '凝霜', '凝', '身法', 'common', 'talisman', '冰符', [
-    ['减速 <b>+12%</b>，移速 <b>+3%</b>', ['frost', 0.12], ['speed', 0.03]],
-    ['减速 <b>+24%</b>', ['frost', 0.12]],
-    ['圆满 · 冰冻目标移速归零', ['flag', 'capFrostStop']]
+    ['减速 **+{frost}%**，移速 **+{speed}%**', ['frost', 0.12], ['speed', 0.03]],
+    ['减速 **+{frost}%**', ['frost', 0.24]],
+    ['{cap}冰冻目标移速归零', ['flag', 'capFrostStop']]
   ]);
 
   /* ---------- 符修 · 符阵（10） ---------- */
   B('area', '符阵扩张', '阵', '术法', 'rare', 'talisman', '符阵', [
-    ['符箓爆炸范围 <b>+24%</b>', ['area', 0.24]],
-    ['符箓爆炸范围 <b>+48%</b>', ['area', 0.24]],
-    ['圆满 · 爆炸留下符阵', ['flag', 'capFormationField']]
+    ['符箓爆炸范围 **+{area}%**', ['area', 0.24]],
+    ['符箓爆炸范围 **+{area}%**', ['area', 0.24]],
+    ['{cap}爆炸留下符阵', ['flag', 'capFormationField']]
   ]);
   B('form01', '聚灵阵', '聚', '功能', 'common', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下聚灵阵', ['formation', 8]],
+    ['每 **{formation}** 秒布下聚灵阵', ['formation', 8]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵回复气血', ['flag', 'capFormationHeal']]
+    ['{cap}符阵回复气血', ['flag', 'capFormationHeal']]
   ]);
   B('form02', '困阵', '困', '术法', 'common', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下困阵，减速 <b>10%</b>', ['formation', 8], ['slowAura', 0.1]],
+    ['每 **{formation}** 秒布下困阵，减速 **{slowAura}%**', ['formation', 8], ['slowAura', 0.1]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵大幅减速', ['flag', 'capFormationSlow']]
+    ['{cap}符阵大幅减速', ['flag', 'capFormationSlow']]
   ]);
   B('form03', '杀阵', '杀', '攻伐', 'rare', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下杀阵，伤害 <b>+4%</b>', ['formation', 8], ['dmg', 0.04]],
+    ['每 **{formation}** 秒布下杀阵，伤害 **+{dmg}%**', ['formation', 8], ['dmg', 0.04]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵伤害 <b>+50%</b>', ['flag', 'capFormationDamage']]
+    ['{cap}符阵伤害 **+{=50}%**', ['flag', 'capFormationDamage']]
   ]);
   B('form04', '雷阵', '雷', '术法', 'rare', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下雷阵，连锁 <b>+1</b>', ['formation', 8], ['chain', 1]],
+    ['每 **{formation}** 秒布下雷阵，连锁 **+{chain}**', ['formation', 8], ['chain', 1]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵引落天雷', ['flag', 'capFormationChain']]
+    ['{cap}符阵引落天雷', ['flag', 'capFormationChain']]
   ]);
   B('form05', '火阵', '火', '术法', 'common', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下火阵，点燃 <b>+8%</b>', ['formation', 8], ['burn', 0.08]],
+    ['每 **{formation}** 秒布下火阵，点燃 **+{burn}%**', ['formation', 8], ['burn', 0.08]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵点燃目标', ['flag', 'capFormationBurn']]
+    ['{cap}符阵点燃目标', ['flag', 'capFormationBurn']]
   ]);
   B('form06', '冰阵', '冰', '术法', 'common', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下冰阵，减速 <b>+10%</b>', ['formation', 8], ['frost', 0.1]],
+    ['每 **{formation}** 秒布下冰阵，减速 **+{frost}%**', ['formation', 8], ['frost', 0.1]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵冻结目标', ['flag', 'capFormationFreeze']]
+    ['{cap}符阵冻结目标', ['flag', 'capFormationFreeze']]
   ]);
   B('form07', '护阵', '护', '体魄', 'rare', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下护阵，护盾 <b>+10</b>', ['formation', 8], ['shield', 10]],
+    ['每 **{formation}** 秒布下护阵，护盾 **+{shield}**', ['formation', 8], ['shield', 10]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵提供护盾', ['flag', 'capFormationShield']]
+    ['{cap}符阵提供护盾', ['flag', 'capFormationShield']]
   ]);
   B('form08', '万阵', '万', '术法', 'epic', 'talisman', '符阵', [
-    ['每 <b>6</b> 秒布下符阵，范围 <b>+10%</b>', ['formation', 6], ['area', 0.1]]
+    ['每 **{formation}** 秒布下符阵，范围 **+{area}%**', ['formation', 6], ['area', 0.1]]
   ]);
   B('form09', '阵心', '心', '功法', 'rare', 'talisman', '符阵', [
-    ['每 <b>8</b> 秒布下符阵，功法冷却 <b>-4%</b>', ['formation', 8], ['skillCd', 0.04]],
+    ['每 **{formation}** 秒布下符阵，功法冷却 **-{skillCd}%**', ['formation', 8], ['skillCd', 0.04]],
     ['符阵间隔缩短', ['formation', 7]],
-    ['圆满 · 符阵爆炸', ['flag', 'capFormationExplode']]
+    ['{cap}符阵爆炸', ['flag', 'capFormationExplode']]
   ]);
 
   /* ---------- 符修 · 脉内通用（10） ---------- */
   B('taliGen01', '符心', '心', '攻伐', 'common', 'talisman', '', [
-    ['伤害 <b>+5%</b>，爆炸范围 <b>+5%</b>', ['dmg', 0.05], ['area', 0.05]],
-    ['伤害 <b>+10%</b>', ['dmg', 0.05]],
-    ['圆满 · 符修伤害 <b>+10%</b>', ['flag', 'capTalismanMastery']]
+    ['伤害 **+{dmg}%**，爆炸范围 **+{area}%**', ['dmg', 0.05], ['area', 0.05]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.05]],
+    ['{cap}符修伤害 **+{=10}%**', ['flag', 'capTalismanMastery']]
   ]);
   B('taliGen02', '符骨', '骨', '体魄', 'common', 'talisman', '', [
-    ['气血 <b>+10</b>，护盾 <b>+8</b>', ['hp', 10], ['shield', 8]],
-    ['气血 <b>+20</b>', ['hp', 10]],
-    ['圆满 · 符修护盾 <b>+20</b>', ['flag', 'capTalismanShield']]
+    ['气血 **+{hp}**，护盾 **+{shield}**', ['hp', 10], ['shield', 8]],
+    ['气血 **+{hp}**', ['hp', 10]],
+    ['{cap}符修护盾 **+{=20}**', ['flag', 'capTalismanShield']]
   ]);
   B('taliGen03', '符步', '步', '身法', 'common', 'talisman', '', [
-    ['移速 <b>+4%</b>，闪避冷却 <b>-4%</b>', ['speed', 0.04], ['dashCd', 0.04]],
-    ['移速 <b>+8%</b>', ['speed', 0.04]],
-    ['圆满 · 闪避后符箓伤害 <b>+30%</b>', ['flag', 'capTalismanDash']]
+    ['移速 **+{speed}%**，闪避冷却 **-{dashCd}%**', ['speed', 0.04], ['dashCd', 0.04]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}闪避后符箓伤害 **+{=30}%**', ['flag', 'capTalismanDash']]
   ]);
   B('taliGen04', '符意', '意', '攻伐', 'rare', 'talisman', '', [
-    ['爆炸范围 <b>+7%</b>', ['area', 0.07]],
-    ['爆炸范围 <b>+14%</b>', ['area', 0.07]],
-    ['圆满 · 击杀叠加符意', ['flag', 'capTalismanKillStack']]
+    ['爆炸范围 **+{area}%**', ['area', 0.07]],
+    ['爆炸范围 **+{area}%**', ['area', 0.07]],
+    ['{cap}击杀叠加符意', ['flag', 'capTalismanKillStack']]
   ]);
   B('taliGen05', '符胆', '胆', '心法', 'common', 'talisman', '', [
-    ['暴击率 <b>+3%</b>，气血 <b>+8</b>', ['crit', 0.03], ['hp', 8]],
-    ['暴击率 <b>+6%</b>', ['crit', 0.03]],
-    ['圆满 · 低血时爆炸范围 <b>+30%</b>', ['flag', 'capTalismanLowArea']]
+    ['暴击率 **+{crit}%**，气血 **+{hp}**', ['crit', 0.03], ['hp', 8]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}低血时爆炸范围 **+{=30}%**', ['flag', 'capTalismanLowArea']]
   ]);
   B('taliGen06', '符律', '律', '身法', 'rare', 'talisman', '', [
-    ['出招间隔 <b>-5%</b>', ['atkSpd', 0.05]],
-    ['出招间隔 <b>-10%</b>', ['atkSpd', 0.05]],
-    ['圆满 · 连续攻击逐渐加速', ['flag', 'capTalismanRamp']]
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['{cap}连续攻击逐渐加速', ['flag', 'capTalismanRamp']]
   ]);
   B('taliGen07', '符罡', '罡', '体魄', 'common', 'talisman', '', [
-    ['护盾 <b>+10</b>，伤害 <b>+3%</b>', ['shield', 10], ['dmg', 0.03]],
-    ['护盾 <b>+20</b>', ['shield', 10]],
-    ['圆满 · 有护盾时爆炸伤害 <b>+15%</b>', ['flag', 'capShieldDamage']]
+    ['护盾 **+{shield}**，伤害 **+{dmg}%**', ['shield', 10], ['dmg', 0.03]],
+    ['护盾 **+{shield}**', ['shield', 10]],
+    ['{cap}有护盾时爆炸伤害 **+{=15}%**', ['flag', 'capTalismanShieldDamage']]
   ]);
   B('taliGen08', '符魄', '魄', '体魄', 'rare', 'talisman', '', [
-    ['吸血 <b>+1%</b>，爆炸范围 <b>+4%</b>', ['lifesteal', 0.01], ['area', 0.04]],
-    ['吸血 <b>+2%</b>', ['lifesteal', 0.01]],
-    ['圆满 · 击杀回复符能', ['flag', 'capTalismanKillHeal']]
+    ['吸血 **+{lifesteal}%**，爆炸范围 **+{area}%**', ['lifesteal', 0.01], ['area', 0.04]],
+    ['吸血 **+{lifesteal}%**', ['lifesteal', 0.01]],
+    ['{cap}击杀回复符能', ['flag', 'capTalismanKillHeal']]
   ]);
   B('taliGen09', '符道', '道', '术法', 'epic', 'talisman', '', [
-    ['爆炸范围 <b>+12%</b>，功法冷却 <b>-8%</b>', ['area', 0.12], ['skillCd', 0.08]]
+    ['爆炸范围 **+{area}%**，功法冷却 **-{skillCd}%**', ['area', 0.12], ['skillCd', 0.08]]
   ]);
   B('taliGen10', '符劫', '劫', '功法', 'rare', 'talisman', '', [
-    ['伤害 <b>+6%</b>，功法冷却 <b>-4%</b>', ['dmg', 0.06], ['skillCd', 0.04]],
-    ['伤害 <b>+12%</b>', ['dmg', 0.06]],
-    ['圆满 · 释放功法后符箓强化', ['flag', 'capTalismanSkill']]
+    ['伤害 **+{dmg}%**，功法冷却 **-{skillCd}%**', ['dmg', 0.06], ['skillCd', 0.04]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}释放功法后符箓强化', ['flag', 'capTalismanSkill']]
   ]);
 
   /* ---------- 雷修 · 雷链（10） ---------- */
   B('chain01', '连锁', '锁', '术法', 'common', 'thunder', '雷链', [
-    ['连锁天雷 <b>+1</b>', ['chain', 1]],
-    ['连锁天雷 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁目标 <b>+2</b>', ['chainJumps', 2]]
+    ['连锁天雷 **+{chain}**', ['chain', 1]],
+    ['连锁天雷 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁目标 **+{chainJumps}**', ['chainJumps', 2]]
   ]);
   B('chain02', '导电', '导', '术法', 'common', 'thunder', '雷链', [
-    ['连锁伤害 <b>+15%</b>', ['chainDamage', 0.15]],
-    ['连锁伤害 <b>+30%</b>', ['chainDamage', 0.15]],
-    ['圆满 · 连锁伤害 <b>+50%</b>', ['flag', 'capChainDamage']]
+    ['连锁伤害 **+{chainDamage}%**', ['chainDamage', 0.15]],
+    ['连锁伤害 **+{chainDamage}%**', ['chainDamage', 0.15]],
+    ['{cap}连锁伤害 **+{=50}%**', ['flag', 'capChainDamage']]
   ]);
   B('chain03', '雷缚', '缚', '术法', 'rare', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，连锁伤害 <b>+10%</b>', ['chain', 1], ['chainDamage', 0.1]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁天雷眩晕目标', ['flag', 'capChainStun']]
+    ['连锁 **+{chain}**，连锁伤害 **+{chainDamage}%**', ['chain', 1], ['chainDamage', 0.1]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁天雷眩晕目标', ['flag', 'capChainStun']]
   ]);
   B('chain04', '引雷', '引', '攻伐', 'common', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，伤害 <b>+3%</b>', ['chain', 1], ['dmg', 0.03]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁天雷可以暴击', ['flag', 'capChainCrit']]
+    ['连锁 **+{chain}**，伤害 **+{dmg}%**', ['chain', 1], ['dmg', 0.03]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁天雷可以暴击', ['flag', 'capChainCrit']]
   ]);
   B('chain05', '雷网', '网', '术法', 'rare', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，范围 <b>+6%</b>', ['chain', 1], ['area', 0.06]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁范围 <b>+40%</b>', ['flag', 'capChainArea']]
+    ['连锁 **+{chain}**，范围 **+{area}%**', ['chain', 1], ['area', 0.06]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁范围 **+{=40}%**', ['flag', 'capChainArea']]
   ]);
   B('chain06', '雷印', '印', '功法', 'common', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，功法冷却 <b>-3%</b>', ['chain', 1], ['skillCd', 0.03]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁击杀减少冷却', ['flag', 'capChainCd']]
+    ['连锁 **+{chain}**，功法冷却 **-{skillCd}%**', ['chain', 1], ['skillCd', 0.03]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁击杀减少冷却', ['flag', 'capChainCd']]
   ]);
   B('chain07', '雷噬', '噬', '体魄', 'rare', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，吸血 <b>+1%</b>', ['chain', 1], ['lifesteal', 0.01]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁命中回复气血', ['flag', 'capChainHeal']]
+    ['连锁 **+{chain}**，吸血 **+{lifesteal}%**', ['chain', 1], ['lifesteal', 0.01]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁命中回复气血', ['flag', 'capChainHeal']]
   ]);
   B('chain08', '雷爆', '爆', '术法', 'common', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，爆炸几率 <b>+6%</b>', ['chain', 1], ['explode', 0.06]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁目标爆炸', ['flag', 'capChainExplode']]
+    ['连锁 **+{chain}**，爆炸几率 **+{explode}%**', ['chain', 1], ['explode', 0.06]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁目标爆炸', ['flag', 'capChainExplode']]
   ]);
   B('chain09', '天罚', '罚', '术法', 'epic', 'thunder', '雷链', [
-    ['连锁 <b>+2</b>，连锁伤害 <b>+20%</b>', ['chain', 2], ['chainDamage', 0.2]]
+    ['连锁 **+{chain}**，连锁伤害 **+{chainDamage}%**', ['chain', 2], ['chainDamage', 0.2]]
   ]);
   B('chain10', '雷劫', '劫', '攻伐', 'rare', 'thunder', '雷链', [
-    ['连锁 <b>+1</b>，伤害 <b>+5%</b>', ['chain', 1], ['dmg', 0.05]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 连锁击杀刷新闪避', ['flag', 'capChainKillCd']]
+    ['连锁 **+{chain}**，伤害 **+{dmg}%**', ['chain', 1], ['dmg', 0.05]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}连锁击杀刷新闪避', ['flag', 'capChainKillCd']]
   ]);
 
   /* ---------- 雷修 · 雷暴（10） ---------- */
   B('thundercrit', '惊雷落印', '霆', '功法', 'epic', 'thunder', '雷暴', [
-    ['暴击时召来一道 <b>天雷</b> 惩击目标', ['critThunder']]
+    ['暴击时召来一道 **天雷** 惩击目标', ['critThunder']]
   ]);
   B('storm01', '雷云', '云', '术法', 'common', 'thunder', '雷暴', [
-    ['攻击有 <b>8%</b> 几率引发雷暴', ['storm', 0.08]],
-    ['雷暴几率 <b>+8%</b>', ['storm', 0.08]],
-    ['圆满 · 雷暴范围 <b>+30%</b>', ['flag', 'capStormArea']]
+    ['攻击有 **{storm}%** 几率引发雷暴', ['storm', 0.08]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.08]],
+    ['{cap}雷暴范围 **+{=30}%**', ['flag', 'capStormArea']]
   ]);
   B('storm02', '落雷', '落', '术法', 'common', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+8%</b>，伤害 <b>+3%</b>', ['storm', 0.08], ['dmg', 0.03]],
-    ['雷暴几率 <b>+8%</b>', ['storm', 0.08]],
-    ['圆满 · 落雷眩晕目标', ['flag', 'capStormStun']]
+    ['雷暴几率 **+{storm}%**，伤害 **+{dmg}%**', ['storm', 0.08], ['dmg', 0.03]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.08]],
+    ['{cap}落雷眩晕目标', ['flag', 'capStormStun']]
   ]);
   B('storm03', '雷暴', '暴', '术法', 'rare', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+10%</b>', ['storm', 0.1]],
-    ['雷暴几率 <b>+20%</b>', ['storm', 0.1]],
-    ['圆满 · 雷暴可以连锁', ['flag', 'capStormChain']]
+    ['雷暴几率 **+{storm}%**', ['storm', 0.1]],
+    ['雷暴几率 **+{storm}%**', ['storm', 0.1]],
+    ['{cap}雷暴可以连锁', ['flag', 'capStormChain']]
   ]);
   B('storm04', '天雷', '天', '攻伐', 'common', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+8%</b>，暴击率 <b>+2%</b>', ['storm', 0.08], ['crit', 0.02]],
-    ['雷暴几率 <b>+8%</b>', ['storm', 0.08]],
-    ['圆满 · 雷暴可以暴击', ['flag', 'capStormCrit']]
+    ['雷暴几率 **+{storm}%**，暴击率 **+{crit}%**', ['storm', 0.08], ['crit', 0.02]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.08]],
+    ['{cap}雷暴可以暴击', ['flag', 'capStormCrit']]
   ]);
   B('storm05', '雷池', '池', '术法', 'rare', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+10%</b>，范围 <b>+6%</b>', ['storm', 0.1], ['area', 0.06]],
-    ['雷暴几率 <b>+10%</b>', ['storm', 0.1]],
-    ['圆满 · 雷暴留下雷池', ['flag', 'capStormField']]
+    ['雷暴几率 **+{storm}%**，范围 **+{area}%**', ['storm', 0.1], ['area', 0.06]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.1]],
+    ['{cap}雷暴留下雷池', ['flag', 'capStormField']]
   ]);
   B('storm06', '雷罚', '罚', '功法', 'common', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+8%</b>，功法伤害 <b>+5%</b>', ['storm', 0.08], ['skillDmg', 0.05]],
-    ['雷暴几率 <b>+8%</b>', ['storm', 0.08]],
-    ['圆满 · 雷罚伤害 <b>+50%</b>', ['flag', 'capStormDamage']]
+    ['雷暴几率 **+{storm}%**，功法伤害 **+{skillDmg}%**', ['storm', 0.08], ['skillDmg', 0.05]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.08]],
+    ['{cap}雷罚伤害 **+{=50}%**', ['flag', 'capStormDamage']]
   ]);
   B('storm07', '雷音', '音', '身法', 'rare', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+10%</b>，移速 <b>+3%</b>', ['storm', 0.1], ['speed', 0.03]],
-    ['雷暴几率 <b>+10%</b>', ['storm', 0.1]],
-    ['圆满 · 雷音击退目标', ['flag', 'capStormKnock']]
+    ['雷暴几率 **+{storm}%**，移速 **+{speed}%**', ['storm', 0.1], ['speed', 0.03]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.1]],
+    ['{cap}雷音击退目标', ['flag', 'capStormKnock']]
   ]);
   B('storm08', '九霄', '霄', '术法', 'epic', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+20%</b>，范围 <b>+10%</b>', ['storm', 0.2], ['area', 0.1]]
+    ['雷暴几率 **+{storm}%**，范围 **+{area}%**', ['storm', 0.2], ['area', 0.1]]
   ]);
   B('storm09', '雷劫', '劫', '术法', 'common', 'thunder', '雷暴', [
-    ['雷暴几率 <b>+8%</b>，连锁 <b>+1</b>', ['storm', 0.08], ['chain', 1]],
-    ['雷暴几率 <b>+8%</b>', ['storm', 0.08]],
-    ['圆满 · 雷劫引落连锁天雷', ['flag', 'capStormChainLightning']]
+    ['雷暴几率 **+{storm}%**，连锁 **+{chain}**', ['storm', 0.08], ['chain', 1]],
+    ['雷暴几率 **+{storm:op}%**', ['storm', 0.08]],
+    ['{cap}雷劫引落连锁天雷', ['flag', 'capStormChainLightning']]
   ]);
 
   /* ---------- 雷修 · 雷体（10） ---------- */
   B('body01', '雷身', '身', '体魄', 'common', 'thunder', '雷体', [
-    ['减伤 <b>+3%</b>，气血 <b>+8</b>', ['thunderBody', 0.03], ['hp', 8]],
-    ['减伤 <b>+6%</b>', ['thunderBody', 0.03]],
-    ['圆满 · 受击反弹雷伤', ['flag', 'capThunderThorns']]
+    ['减伤 **+{thunderBody}%**，气血 **+{hp}**', ['thunderBody', 0.03], ['hp', 8]],
+    ['减伤 **+{thunderBody}%**', ['thunderBody', 0.03]],
+    ['{cap}受击反弹雷伤', ['flag', 'capThunderThorns']]
   ]);
   B('body02', '雷骨', '骨', '体魄', 'common', 'thunder', '雷体', [
-    ['气血 <b>+10</b>，减伤 <b>+2%</b>', ['hp', 10], ['thunderBody', 0.02]],
-    ['气血 <b>+20</b>', ['hp', 10]],
-    ['圆满 · 雷体提供护盾', ['flag', 'capThunderShield']]
+    ['气血 **+{hp}**，减伤 **+{thunderBody}%**', ['hp', 10], ['thunderBody', 0.02]],
+    ['气血 **+{hp}**', ['hp', 10]],
+    ['{cap}护盾上限 **+{=20}**，立即获得 **{=20}** 护盾', ['flag', 'capThunderShield']]
   ]);
   B('body03', '雷血', '血', '体魄', 'rare', 'thunder', '雷体', [
-    ['吸血 <b>+1%</b>，减伤 <b>+3%</b>', ['lifesteal', 0.01], ['thunderBody', 0.03]],
-    ['吸血 <b>+2%</b>', ['lifesteal', 0.01]],
-    ['圆满 · 雷体吸血 <b>+3%</b>', ['flag', 'capThunderLeech']]
+    ['吸血 **+{lifesteal}%**，减伤 **+{thunderBody}%**', ['lifesteal', 0.01], ['thunderBody', 0.03]],
+    ['吸血 **+{lifesteal}%**', ['lifesteal', 0.01]],
+    ['{cap}雷体吸血 **+{=3}%**', ['flag', 'capThunderLeech']]
   ]);
   B('body04', '雷步', '步', '身法', 'common', 'thunder', '雷体', [
-    ['移速 <b>+4%</b>，减伤 <b>+2%</b>', ['speed', 0.04], ['thunderBody', 0.02]],
-    ['移速 <b>+8%</b>', ['speed', 0.04]],
-    ['圆满 · 雷体闪避', ['flag', 'capThunderDash']]
+    ['移速 **+{speed}%**，减伤 **+{thunderBody}%**', ['speed', 0.04], ['thunderBody', 0.02]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}雷体闪避', ['flag', 'capThunderDash']]
   ]);
   B('body05', '雷心', '心', '体魄', 'rare', 'thunder', '雷体', [
-    ['减伤 <b>+4%</b>，每秒回复 <b>+0.2</b>', ['thunderBody', 0.04], ['regen', 0.2]],
-    ['减伤 <b>+8%</b>', ['thunderBody', 0.04]],
-    ['圆满 · 雷体持续回血', ['flag', 'capThunderRegen']]
+    ['减伤 **+{thunderBody}%**，每秒回复 **+{regen}**', ['thunderBody', 0.04], ['regen', 0.2]],
+    ['减伤 **+{thunderBody}%**', ['thunderBody', 0.04]],
+    ['{cap}雷体持续回血', ['flag', 'capThunderRegen']]
   ]);
   B('body06', '雷甲', '甲', '体魄', 'common', 'thunder', '雷体', [
-    ['护盾 <b>+10</b>，减伤 <b>+2%</b>', ['shield', 10], ['thunderBody', 0.02]],
-    ['护盾 <b>+20</b>', ['shield', 10]],
-    ['圆满 · 护盾破碎释放雷爆', ['flag', 'capThunderShieldBurst']]
+    ['护盾 **+{shield}**，减伤 **+{thunderBody}%**', ['shield', 10], ['thunderBody', 0.02]],
+    ['护盾 **+{shield}**', ['shield', 10]],
+    ['{cap}护盾破碎释放雷爆', ['flag', 'capThunderShieldBurst']]
   ]);
   B('body07', '雷魂', '魂', '功法', 'rare', 'thunder', '雷体', [
-    ['减伤 <b>+4%</b>，功法冷却 <b>-4%</b>', ['thunderBody', 0.04], ['skillCd', 0.04]],
-    ['减伤 <b>+8%</b>', ['thunderBody', 0.04]],
-    ['圆满 · 雷魂减伤 <b>+10%</b>', ['flag', 'capThunderReduction']]
+    ['减伤 **+{thunderBody}%**，功法冷却 **-{skillCd}%**', ['thunderBody', 0.04], ['skillCd', 0.04]],
+    ['减伤 **+{thunderBody}%**', ['thunderBody', 0.04]],
+    ['{cap}雷魂减伤 **+{=10}%**', ['flag', 'capThunderReduction']]
   ]);
   B('body08', '雷魄', '魄', '体魄', 'common', 'thunder', '雷体', [
-    ['气血 <b>+12</b>，减伤 <b>+2%</b>', ['hp', 12], ['thunderBody', 0.02]],
-    ['气血 <b>+24</b>', ['hp', 12]],
-    ['圆满 · 雷魄护体', ['flag', 'capThunderGuard']]
+    ['气血 **+{hp}**，减伤 **+{thunderBody}%**', ['hp', 12], ['thunderBody', 0.02]],
+    ['气血 **+{hp}**', ['hp', 12]],
+    ['{cap}雷魄护体', ['flag', 'capThunderGuard']]
   ]);
   B('body09', '雷劫体', '劫', '体魄', 'epic', 'thunder', '雷体', [
-    ['减伤 <b>+8%</b>，气血 <b>+20</b>', ['thunderBody', 0.08], ['hp', 20]]
+    ['减伤 **+{thunderBody}%**，气血 **+{hp}**', ['thunderBody', 0.08], ['hp', 20]]
   ]);
   B('body10', '雷罡', '罡', '体魄', 'rare', 'thunder', '雷体', [
-    ['护盾 <b>+12</b>，反伤 <b>+2</b>', ['shield', 12], ['thorns', 2]],
-    ['护盾 <b>+24</b>', ['shield', 12]],
-    ['圆满 · 雷罡反伤', ['flag', 'capThorns']]
+    ['护盾 **+{shield}**，反伤 **+{thorns}**', ['shield', 12], ['thorns', 2]],
+    ['护盾 **+{shield}**', ['shield', 12]],
+    ['{cap}雷罡反伤', ['flag', 'capThorns']]
   ]);
 
   /* ---------- 雷修 · 脉内通用（10） ---------- */
   B('thunGen01', '雷心', '心', '攻伐', 'common', 'thunder', '', [
-    ['伤害 <b>+5%</b>，连锁 <b>+1</b>', ['dmg', 0.05], ['chain', 1]],
-    ['伤害 <b>+10%</b>', ['dmg', 0.05]],
-    ['圆满 · 雷修伤害 <b>+10%</b>', ['flag', 'capThunderMastery']]
+    ['伤害 **+{dmg}%**，连锁 **+{chain}**', ['dmg', 0.05], ['chain', 1]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.05]],
+    ['{cap}雷修伤害 **+{=10}%**', ['flag', 'capThunderMastery']]
   ]);
   B('thunGen02', '雷骨', '骨', '体魄', 'common', 'thunder', '', [
-    ['气血 <b>+10</b>，护盾 <b>+8</b>', ['hp', 10], ['shield', 8]],
-    ['气血 <b>+20</b>', ['hp', 10]],
-    ['圆满 · 雷修护盾 <b>+20</b>', ['flag', 'capThunderShieldBoost']]
+    ['气血 **+{hp}**，护盾 **+{shield}**', ['hp', 10], ['shield', 8]],
+    ['气血 **+{hp}**', ['hp', 10]],
+    ['{cap}雷修护盾 **+{=20}**', ['flag', 'capThunderShieldBoost']]
   ]);
   B('thunGen03', '雷步', '步', '身法', 'common', 'thunder', '', [
-    ['移速 <b>+4%</b>，闪避冷却 <b>-4%</b>', ['speed', 0.04], ['dashCd', 0.04]],
-    ['移速 <b>+8%</b>', ['speed', 0.04]],
-    ['圆满 · 闪避后引落雷击', ['flag', 'capThunderDashStrike']]
+    ['移速 **+{speed}%**，闪避冷却 **-{dashCd}%**', ['speed', 0.04], ['dashCd', 0.04]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}闪避后引落雷击', ['flag', 'capThunderDashStrike']]
   ]);
   B('thunGen04', '雷意', '意', '攻伐', 'rare', 'thunder', '', [
-    ['连锁 <b>+1</b>，伤害 <b>+3%</b>', ['chain', 1], ['dmg', 0.03]],
-    ['连锁 <b>+1</b>', ['chain', 1]],
-    ['圆满 · 击杀叠加雷意', ['flag', 'capThunderKillStack']]
+    ['连锁 **+{chain}**，伤害 **+{dmg}%**', ['chain', 1], ['dmg', 0.03]],
+    ['连锁 **+{chain:op}**', ['chain', 1]],
+    ['{cap}击杀叠加雷意', ['flag', 'capThunderKillStack']]
   ]);
   B('thunGen05', '雷胆', '胆', '心法', 'common', 'thunder', '', [
-    ['暴击率 <b>+3%</b>，气血 <b>+8</b>', ['crit', 0.03], ['hp', 8]],
-    ['暴击率 <b>+6%</b>', ['crit', 0.03]],
-    ['圆满 · 低血时雷暴几率 <b>+20%</b>', ['flag', 'capThunderLowStorm']]
+    ['暴击率 **+{crit}%**，气血 **+{hp}**', ['crit', 0.03], ['hp', 8]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}低血时雷暴几率 **+{=20}%**', ['flag', 'capThunderLowStorm']]
   ]);
   B('thunGen06', '雷律', '律', '身法', 'rare', 'thunder', '', [
-    ['出招间隔 <b>-5%</b>', ['atkSpd', 0.05]],
-    ['出招间隔 <b>-10%</b>', ['atkSpd', 0.05]],
-    ['圆满 · 连续攻击逐渐加速', ['flag', 'capThunderRamp']]
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['{cap}连续攻击逐渐加速', ['flag', 'capThunderRamp']]
   ]);
   B('thunGen07', '雷罡', '罡', '体魄', 'common', 'thunder', '', [
-    ['护盾 <b>+10</b>，伤害 <b>+3%</b>', ['shield', 10], ['dmg', 0.03]],
-    ['护盾 <b>+20</b>', ['shield', 10]],
-    ['圆满 · 有护盾时雷伤 <b>+15%</b>', ['flag', 'capShieldDamage']]
+    ['护盾 **+{shield}**，伤害 **+{dmg}%**', ['shield', 10], ['dmg', 0.03]],
+    ['护盾 **+{shield}**', ['shield', 10]],
+    ['{cap}有护盾时雷伤 **+{=15}%**', ['flag', 'capThunderShieldDamage']]
   ]);
   B('thunGen08', '雷魄', '魄', '体魄', 'rare', 'thunder', '', [
-    ['吸血 <b>+1%</b>，连锁 <b>+1</b>', ['lifesteal', 0.01], ['chain', 1]],
-    ['吸血 <b>+2%</b>', ['lifesteal', 0.01]],
-    ['圆满 · 击杀回复雷能', ['flag', 'capThunderKillHeal']]
+    ['吸血 **+{lifesteal}%**，连锁 **+{chain}**', ['lifesteal', 0.01], ['chain', 1]],
+    ['吸血 **+{lifesteal}%**', ['lifesteal', 0.01]],
+    ['{cap}击杀回复雷能', ['flag', 'capThunderKillHeal']]
   ]);
   B('thunGen09', '雷道', '道', '功法', 'epic', 'thunder', '', [
-    ['伤害 <b>+10%</b>，功法冷却 <b>-10%</b>', ['dmg', 0.1], ['skillCd', 0.1]]
+    ['伤害 **+{dmg}%**，功法冷却 **-{skillCd}%**', ['dmg', 0.1], ['skillCd', 0.1]]
   ]);
   B('thunGen10', '雷劫', '劫', '功法', 'rare', 'thunder', '', [
-    ['伤害 <b>+6%</b>，功法冷却 <b>-4%</b>', ['dmg', 0.06], ['skillCd', 0.04]],
-    ['伤害 <b>+12%</b>', ['dmg', 0.06]],
-    ['圆满 · 释放功法后雷暴强化', ['flag', 'capThunderSkill']]
+    ['伤害 **+{dmg}%**，功法冷却 **-{skillCd}%**', ['dmg', 0.06], ['skillCd', 0.04]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}释放功法后雷暴强化', ['flag', 'capThunderSkill']]
   ]);
 
   /* 严格回血机缘：第 1 层就提供实际回复效果的机缘，用于池子保底、权重与验收统计。
@@ -1661,6 +1972,31 @@
   let toastTimeout = null;
   let metaMsgTimer = null;
   let lastRelicSig = '';
+
+  /* ============================================================
+     ATTRIBUTION
+     诊断开关默认关闭；关闭时除一次布尔判断外不对行为、随机序列或性能产生影响。
+     ============================================================ */
+  const ATTRIBUTION_LIMIT = 500;
+  let attributionOn = false;
+  let attributionStrict = false;
+  let attributionSeq = 0;
+  const attributionBuffer = [];
+
+  function attribute(type, detail) {
+    if (!attributionOn) return null;
+    attributionSeq++;
+    const entry = { seq: attributionSeq, time: game.time, type, ...detail };
+    attributionBuffer.push(entry);
+    while (attributionBuffer.length > ATTRIBUTION_LIMIT) attributionBuffer.shift();
+    return entry;
+  }
+
+  function attributionRead() {
+    const out = attributionBuffer.map((entry) => ({ ...entry }));
+    attributionBuffer.length = 0;
+    return out;
+  }
 
   /* ============================================================
      AUDIO
@@ -2388,7 +2724,7 @@
       relicBurn: false, relicChain: false, relicCritHeal: false, relicBossDamage: false,
       relicRevive: false, relicReviveUsed: false, shieldRegenBonus: false,
       relicDashSpeed: false, speedBoostT: 0, relicOrbPull: false, relicStageHeal: false, relicDao: false,
-      hitCount: 0,
+      hitCount: 0, boonHitCount: 0,
       critThunder: false, sampleCapstone: false, taken: {}, upgradeCount: 0, lastHurt: 0,
       // 本局机缘池：只开两条支脉 + 本脉通用 + 随机通用；重掷与保底按局重置。
       boonPool: null, openBranches: [], boonPity: 0, rerolls: BALANCE.boons.rerolls,
@@ -2426,11 +2762,11 @@
   // 收窄池子让第一条主构筑在第一章末成型，避免 200 条机缘把成长稀释掉。
   function selectRunBoons(p) {
     if (!p) return null;
-    const classBoons = UPGRADES.filter((u) => u.classes && u.classes.includes(p.cls));
+    const classBoons = UPGRADES.filter((u) => (u.requires || []).length && boonAllowedForClass(u, p.cls));
     const branches = [...new Set(classBoons.filter((u) => u.branch).map((u) => u.branch))];
     const openBranches = shuffled(branches).slice(0, BALANCE.boons.branchesOpen);
-    const classPool = classBoons.filter((u) => !u.branch || openBranches.includes(u.branch));
-    const universal = UPGRADES.filter((u) => !u.classes || !u.classes.length);
+    const classPool = classBoons.filter((u) => boonAllowedForBranch(u, openBranches));
+    const universal = UPGRADES.filter((u) => !(u.requires || []).length);
     let generalPool = shuffled(universal).slice(0, BALANCE.boons.generalPool);
     // 回复供给保底：通用池至少含 N 条严格回血机缘，不足则从池外补、从池内非回血卡换掉。
     const sustainCount = generalPool.filter((u) => u.sustain).length;
@@ -2448,14 +2784,7 @@
     return p.boonPool;
   }
 
-  function resetRun(clsKey) {
-    if (!CLASS_DATA[clsKey]) clsKey = 'sword';
-    game.cls = clsKey;
-    game.time = 0;
-    game.level = 1;
-    game.xp = 0;
-    game.xpNext = BALANCE.xp.firstNext;
-    game.kills = 0;
+  function clearWorldState() {
     game.enemies = [];
     game.projectiles = [];
     game.enemyBullets = [];
@@ -2498,6 +2827,17 @@
     game.flash = 0;
     game.hitstop = 0;
     game.choices = [];
+  }
+
+  function resetRun(clsKey) {
+    if (!CLASS_DATA[clsKey]) clsKey = 'sword';
+    game.cls = clsKey;
+    game.time = 0;
+    game.level = 1;
+    game.xp = 0;
+    game.xpNext = BALANCE.xp.firstNext;
+    game.kills = 0;
+    clearWorldState();
     game.player = makePlayer(clsKey);
     selectRunBoons(game.player);
 
@@ -3398,7 +3738,7 @@
     p.dashY = dy;
     p.dashTime = 0.14;
     p.dashCd = p.dashCdMax;
-    p.invuln = Math.max(p.invuln, 0.28);
+    p.invuln = Math.max(p.invuln, 0.28 + (p.invulnBonus || 0));
     p.dashBlastPending = Math.max(p.dashBlast, p.capDashTrail ? 1 : 0);
     if (p.capDashCounter) p.counterT = 2;
     if (p.relicDashCounter) p.counterT = Math.max(p.counterT || 0, 3);
@@ -3409,7 +3749,7 @@
       const t = nearestEnemy(p.x, p.y, 130);
       if (t) {
         drawLightning(t.x, t.y, CLASS_DATA.thunder.light, true, 1.6, 0.16);
-        damageEnemy(t, p.atk * p.damageMult * 0.6, { color: '#d9c7ff', dot: true });
+        damageEnemy(t, p.atk * p.damageMult * 0.6, { color: '#d9c7ff', dot: true, damageType: 'thunder' });
       }
     }
     addEffect('dash', { x: p.x, y: p.y, color: CLASS_DATA[p.cls].color, life: 0.3 });
@@ -3544,7 +3884,7 @@
     if (u.sustain) w *= BALANCE.heal.sustainWeightMult;
     if (p.rarityBoost > 0) {
       if (u.rarity === 'rare') w *= 1 + p.rarityBoost;
-      else if (u.rarity === 'epic') w *= 1 + p.rarityBoost * 2;
+      else if (u.rarity === 'epic') w *= 1 + p.rarityBoost;
     }
     if (p.capEpicBoost && u.rarity === 'epic') w *= 2;
     return w;
@@ -3571,7 +3911,7 @@
     if (!p) return [];
     const available = UPGRADES.filter((u) => {
       if (p.boonPool && !p.boonPool.has(u.id)) return false;
-      if (u.classes && !u.classes.includes(p.cls)) return false;
+      if (!boonAllowedForClass(u, p.cls)) return false;
       return (p.taken[u.id] || 0) < u.max;
     });
     const choices = [];
@@ -3626,7 +3966,7 @@
     if (!p) return { total: 0, classSpecific: 0, universal: 0, classWeight: 0, universalWeight: 0, classShare: 0, universalShare: 0 };
     const available = UPGRADES.filter((u) => {
       if (p.boonPool && !p.boonPool.has(u.id)) return false;
-      if (u.classes && !u.classes.includes(p.cls)) return false;
+      if (!boonAllowedForClass(u, p.cls)) return false;
       return (p.taken[u.id] || 0) < u.max;
     });
     let classWeight = 0;
@@ -3703,7 +4043,7 @@
     if (!opts.silent) AudioFX.level();
   }
 
-  function applyUpgradeEffect(u) {
+  function applyUpgradeEffect(u, opts = {}) {
     const p = game.player;
     const stack = p.taken[u.id] || 0;
     if (Array.isArray(u.tiers) && u.tiers.length) {
@@ -3714,6 +4054,8 @@
     }
     p.taken[u.id] = stack + 1;
     p.upgradeCount++;
+    // quiet 路径供探针使用：只结算声明效果，不推进随机数、不产生表现与临时状态。
+    if (opts.quiet) return;
     p.invuln = Math.max(p.invuln, 1.1);
     spawnParticles(p.x, p.y - 8, CLASS_DATA[p.cls].color, 18, 55, 2, 0.7, { drag: 2 });
     addEffect('ring', { x: p.x, y: p.y, r0: 8, r1: 42, color: CLASS_DATA[p.cls].light, life: 0.5, width: 1.4 });
@@ -3870,7 +4212,7 @@
         color: '#c8b0ff', width: 1.1, life: 0.15, sky: false
       });
       const crit = p.capChainCrit && Math.random() < p.critChance;
-      damageEnemy(target, dmg, { color: '#d9c7ff', silentParticles: i > 0, knock: 8, noRelic: true, crit });
+      damageEnemy(target, dmg, { color: '#d9c7ff', silentParticles: i > 0, knock: 8, noRelic: true, crit, damageType: 'thunder' });
       if (p.capChainStun && !target.boss) target.stunT = Math.max(target.stunT || 0, 0.6);
       if (p.capChainHeal) p.hp = Math.min(p.maxHp, p.hp + 0.5);
       if (p.capChainExplode) {
@@ -3909,6 +4251,10 @@
     if (e.mirror) { shatterMirror(e); return 0; }
     if (e.boss && e.invulnT > 0) return 0;
     const p = game.player;
+    const damageType = opts.damageType || 'unknown';
+    if (attributionOn && attributionStrict && !opts.damageType) {
+      throw new Error(`damageEnemy: 缺少 damageType（目标 ${e.type || '?'}，伤害 ${amount}）`);
+    }
     let dmg = amount;
     if (p.execute > 0 && e.hp / e.maxHp < 0.3) dmg *= 1 + p.execute;
     if (p.relicBossDamage && (e.boss || e.elite)) dmg *= 1.25;
@@ -3919,7 +4265,18 @@
     if (p.relicFirstHit && e.hp >= e.maxHp - 0.01) dmg *= 1.25;
     if (p.bossDamage > 0 && (e.boss || e.elite)) dmg *= 1 + p.bossDamage;
     if (p.capBossDamage && (e.boss || e.elite)) dmg *= 1.2;
-    if (p.capShieldDamage && p.shield > 0) dmg *= 1.15;
+    if (p.capSwordShieldDamage && p.shield > 0) {
+      dmg *= 1.15;
+      attribute('trigger', { source: 'swordGen07', key: 'capSwordShieldDamage', detail: '剑罡 · 有护盾伤害 +15%', damageType });
+    }
+    if (p.capTalismanShieldDamage && p.shield > 0 && damageType === 'explosion') {
+      dmg *= 1.15;
+      attribute('trigger', { source: 'taliGen07', key: 'capTalismanShieldDamage', detail: '符罡 · 有护盾爆炸伤害 +15%', damageType });
+    }
+    if (p.capThunderShieldDamage && p.shield > 0 && damageType === 'thunder') {
+      dmg *= 1.15;
+      attribute('trigger', { source: 'thunGen07', key: 'capThunderShieldDamage', detail: '雷罡 · 有护盾雷伤 +15%', damageType });
+    }
     if (p.capMoveSword && p.cls === 'sword' && Math.abs(p.moveX) + Math.abs(p.moveY) > 0.1) dmg *= 1.2;
     if (p.capFrostDamage && (e.slowT > 0 || e.freezeT > 0)) dmg *= 1.2;
     if (p.capSwordMastery && p.cls === 'sword') dmg *= 1.1;
@@ -3935,7 +4292,20 @@
     if (p.capSwordKillStack && p.cls === 'sword') dmg *= 1 + Math.min(10, p.swordKillStack || 0) * 0.02;
     if (p.capTalismanKillStack && p.cls === 'talisman') dmg *= 1 + Math.min(10, p.talismanKillStack || 0) * 0.02;
     if (p.capThunderKillStack && p.cls === 'thunder') dmg *= 1 + Math.min(10, p.thunderKillStack || 0) * 0.02;
-    if (p.capFourthDouble && p.attackCount % 4 === 0) dmg *= 2;
+    // 机缘的“命中”计数与普攻轮次分离：派生伤害（持续伤害、连锁、爆炸等）不计入。
+    const directHit = !opts.noCapstone && !opts.dot && !opts.noRelic;
+    let fifthHit = false;
+    if (directHit) {
+      p.boonHitCount = (p.boonHitCount || 0) + 1;
+      fifthHit = p.boonHitCount % 5 === 0;
+      if (p.capFourthDouble && p.boonHitCount % 4 === 0) {
+        dmg *= 2;
+        attribute('trigger', {
+          source: 'heavyBlow', key: 'capFourthDouble', detail: '第 4 次命中双倍',
+          count: p.boonHitCount, amount: dmg
+        });
+      }
+    }
     if (p.capFirstCrit && e.hp >= e.maxHp - 0.01 && !opts.crit) { opts.crit = true; dmg *= p.critMult; }
     if (e.dmgReduction) dmg *= 1 - e.dmgReduction;
     if (e.shield > 0) {
@@ -3950,11 +4320,31 @@
         spawnParticles(e.x, e.y, '#f1d59b', 14, 70, 2, 0.5, { drag: 2.4, glow: true });
       }
     }
+    const hpBefore = e.hp;
     const shown = dmg;
     e.hp -= dmg;
     e.hitFlash = 0.06;
     e.lastHit = game.time;
-    if (p.lifesteal > 0) p.hp = Math.min(p.maxHp, p.hp + dmg * p.lifesteal);
+    if (attributionOn) {
+      attribute('damage', {
+        source: opts.source || 'unknown',
+        damageType,
+        amount: shown,
+        before: hpBefore,
+        after: e.hp,
+        target: e.type || (e.boss ? 'boss' : 'enemy'),
+        crit: !!opts.crit,
+        trigger: opts.trigger || null
+      });
+    }
+    if (p.lifesteal > 0) {
+      const healBefore = p.hp;
+      p.hp = Math.min(p.maxHp, p.hp + dmg * p.lifesteal);
+      attribute('heal', {
+        source: 'lifesteal', key: 'lifesteal', amount: p.hp - healBefore,
+        before: healBefore, after: p.hp, field: 'hp', trigger: '伤害'
+      });
+    }
     if (p.capLowHpLeech && p.hp / p.maxHp < 0.35) p.hp = Math.min(p.maxHp, p.hp + dmg * 0.05);
     if (p.capThunderLeech && p.cls === 'thunder') p.hp = Math.min(p.maxHp, p.hp + dmg * 0.03);
     if (!opts.dot) {
@@ -3973,7 +4363,7 @@
         if (p.critThunder) {
           drawLightning(e.x, e.y, '#d8c0ff', true, 1.6, 0.16);
           const around = game.enemies.filter((o) => !o.dead && o !== e && dist(o.x, o.y, e.x, e.y) < 45);
-          for (const o of around.slice(0, 3)) damageEnemy(o, p.atk * p.damageMult * 0.55, { color: '#d9c7ff', dot: true });
+          for (const o of around.slice(0, 3)) damageEnemy(o, p.atk * p.damageMult * 0.55, { color: '#d9c7ff', dot: true, damageType: 'thunder' });
         }
         if (p.relicCritChain && !opts.noRelic) {
           const around = game.enemies
@@ -3984,10 +4374,17 @@
               points: lightningPoints(e.x, e.y, o.x, o.y, 5, 4),
               color: '#c8b0ff', width: 1, life: 0.13, sky: false
             });
-            damageEnemy(o, p.atk * p.damageMult * 0.35, { color: '#d9c7ff', dot: true, noRelic: true, knock: 2 });
+            damageEnemy(o, p.atk * p.damageMult * 0.35, { color: '#d9c7ff', dot: true, noRelic: true, knock: 2, damageType: 'thunder' });
           }
         }
-        if (p.capCritHeal) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02);
+        if (p.capCritHeal) {
+          const healBefore = p.hp;
+          p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02);
+          attribute('heal', {
+            source: 'blood', key: 'capCritHeal', amount: p.hp - healBefore,
+            before: healBefore, after: p.hp, field: 'hp', trigger: '暴击'
+          });
+        }
         // 灵台清明 · 圆满：critHeal 按最大气血比例回复（旧版为固定点数且未被读取）。
         if (p.critHeal > 0) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * p.critHeal);
         if (p.capCritShield) {
@@ -4012,7 +4409,12 @@
         }
       }
       if (!opts.noCapstone) {
-        if (p.capSwordQi && Math.random() < 0.25) {
+        if (p.capSwordQi && fifthHit) {
+          attribute('trigger', { source: 'edge', key: 'capSwordQi', detail: '每第 5 次命中追加剑气', count: p.boonHitCount });
+          const t = nearestEnemy(e.x, e.y, 190, e);
+          if (t) fireSword(t, { damage: { amount: p.atk * p.damageMult * 0.5, crit: false }, speedMult: 1.3, life: 0.8, pierce: 1 });
+        }
+        if (p.capRiftQi && directHit && Math.random() < 0.25) {
           const t = nearestEnemy(e.x, e.y, 190, e);
           if (t) fireSword(t, { damage: { amount: p.atk * p.damageMult * 0.5, crit: false }, speedMult: 1.3, life: 0.8, pierce: 1 });
         }
@@ -4058,14 +4460,14 @@
               if (o.dead) continue;
               if (dist(o.x, o.y, sx, sy) < stormR + o.r) {
                 damageEnemy(o, stormDmg * 0.7, {
-                  color: '#d9c7ff', dot: true, noCapstone: true,
+                  color: '#d9c7ff', dot: true, noCapstone: true, damageType: 'thunder',
                   knock: p.capStormKnock ? 12 : 2
                 });
               }
             }
           } else {
             damageEnemy(e, stormDmg, {
-              color: '#d9c7ff', dot: true, noCapstone: true,
+              color: '#d9c7ff', dot: true, noCapstone: true, damageType: 'thunder',
               knock: p.capStormKnock ? 12 : 2
             });
           }
@@ -4093,7 +4495,7 @@
       }
       if (p.frostOnHit) {
         e.slowT = Math.max(e.slowT || 0, 1.0);
-        e.slowFactor = Math.min(e.slowFactor || 1, 0.75);
+        e.slowFactor = Math.min(e.slowFactor || 1, Math.max(0.25, 1 - (p.frostPower || 0)));
       }
       if (p.burnChance > 0 && Math.random() < p.burnChance && !e.boss) {
         e.burnT = 3;
@@ -4140,7 +4542,7 @@
         const crit = opts.crit || (p && p.capExplodeCrit && Math.random() < p.critChance);
         damageEnemy(e, center ? damage * 2 : damage, {
           color, knock: (opts.knock ?? 8) + (p && p.capExplodeKnock ? 10 : 0),
-          fromX: x, fromY: y, crit, noCapstone: true
+          fromX: x, fromY: y, crit, noCapstone: true, damageType: 'explosion'
         });
         if (p && p.capExplodeBurn) {
           e.burnT = Math.max(e.burnT, 2.5);
@@ -4164,7 +4566,7 @@
       drawLightning(x, y, CLASS_DATA.thunder.light, true, 1.8, 0.18);
       for (const e of game.enemies) {
         if (!e.dead && dist(e.x, e.y, x, y) < radius + 24) {
-          damageEnemy(e, damage * 0.45, { color: '#d9c7ff', dot: true, noCapstone: true });
+          damageEnemy(e, damage * 0.45, { color: '#d9c7ff', dot: true, noCapstone: true, damageType: 'thunder' });
         }
       }
     }
@@ -4512,10 +4914,10 @@
     const d = CLASS_DATA.thunder;
     const dmg = rollDamage(1);
     drawLightning(target.x, target.y, d.light, true, 2, 0.2);
-    damageEnemy(target, dmg.amount, { crit: dmg.crit, color: d.light, knock: 4 });
+    damageEnemy(target, dmg.amount, { crit: dmg.crit, color: d.light, knock: 4, damageType: 'thunder' });
     addEffect('flash', { x: target.x, y: target.y, r: 16, color: d.light, life: 0.14 });
     const nearby = game.enemies.filter((e) => !e.dead && e !== target && dist(e.x, e.y, target.x, target.y) < 30);
-    for (const e of nearby) damageEnemy(e, dmg.amount * 0.55, { color: d.light, dot: true, knock: 3 });
+    for (const e of nearby) damageEnemy(e, dmg.amount * 0.55, { color: d.light, dot: true, knock: 3, damageType: 'thunder' });
     spawnParticles(target.x, target.y, d.light, 8, 65, 2, 0.35, { drag: 3, glow: true });
     screenShake(1.2);
     game.flash = Math.max(game.flash, 0.05);
@@ -4623,7 +5025,7 @@
             spawnParticles(tx, ty, d.light, 6, 58, 2, 0.36, { drag: 2.4, glow: true });
             for (const e of game.enemies) {
               if (!e.dead && dist(e.x, e.y, tx, ty) < 23 + e.r) {
-                damageEnemy(e, p.atk * p.damageMult * p.skillPower * 0.82, { color: d.light, knock: 10, crit: Math.random() < p.critChance + (p.capSkillCrit ? 0.15 : 0) });
+                damageEnemy(e, p.atk * p.damageMult * p.skillPower * 0.82, { color: d.light, knock: 10, damageType: 'sword', crit: Math.random() < p.critChance + (p.capSkillCrit ? 0.15 : 0) });
               }
             }
           }
@@ -4635,7 +5037,7 @@
       for (const e of game.enemies) {
         if (e.dead) continue;
         if (dist(e.x, e.y, p.x, p.y) <= radius + e.r) {
-          damageEnemy(e, p.atk * p.damageMult * p.skillPower * 2.1, { color: d.light, knock: 18, crit: Math.random() < p.critChance + (p.capSkillCrit ? 0.15 : 0) });
+          damageEnemy(e, p.atk * p.damageMult * p.skillPower * 2.1, { color: d.light, knock: 18, damageType: 'talisman', crit: Math.random() < p.critChance + (p.capSkillCrit ? 0.15 : 0) });
           if (!e.boss) {
             e.freezeT = 1.9;
             e.slowT = Math.max(e.slowT || 0, 2.6);
@@ -4665,7 +5067,7 @@
           t: 0.12 + i * 0.16,
           fn: () => {
             drawLightning(e.x, e.y, d.light, true, 2.2, 0.26);
-            if (e && !e.dead) damageEnemy(e, p.atk * p.damageMult * p.skillPower * 1.05, { color: d.light });
+            if (e && !e.dead) damageEnemy(e, p.atk * p.damageMult * p.skillPower * 1.05, { color: d.light, damageType: 'thunder' });
             spawnParticles(e.x, e.y, d.light, 9, 85, 2, 0.5, { glow: true, drag: 2 });
           }
         });
@@ -4754,9 +5156,14 @@
       addText(p.x, p.y - 20, '雷魄护体', CLASS_DATA.thunder.light, 8, 0.7, -18);
     }
     if (p.shield > 0) {
+      const shieldBefore = p.shield;
       const absorbed = Math.min(p.shield, dmg);
       p.shield -= absorbed;
       dmg -= absorbed;
+      attribute('shield', {
+        source: 'hurt', key: 'absorb', amount: shieldBefore - p.shield,
+        before: shieldBefore, after: p.shield, field: 'shield', trigger: '受击'
+      });
       addEffect('ring', { x: p.x, y: p.y, r0: 10, r1: 20, color: '#c6e6ff', life: 0.25, width: 1.5 });
       if (p.shield <= 0) {
         showToast('护体玄光破碎');
@@ -4794,13 +5201,14 @@
         p.y += Math.sin(a) * 5;
       }
       if (p.capThorns || p.thorns > 0) {
+        attribute('trigger', { source: 'thorns', key: 'capThorns', detail: '受击反伤' });
         explodeAt(p.x, p.y, 40, 4 + (p.thorns || 0), '#d9c7ff', { knock: 8, shake: 2 });
       }
       if (p.capThunderThorns && sourceX !== null) {
         const e = randomEnemyIn(sourceX, sourceY, 90);
         if (e) {
           drawLightning(e.x, e.y, CLASS_DATA.thunder.light, true, 1.6, 0.18);
-          damageEnemy(e, p.atk * p.damageMult * 0.9, { color: CLASS_DATA.thunder.light, knock: 6, dot: true });
+          damageEnemy(e, p.atk * p.damageMult * 0.9, { color: CLASS_DATA.thunder.light, knock: 6, dot: true, damageType: 'thunder' });
         }
       }
       if (p.capFrostThorns && sourceX !== null) {
@@ -5290,7 +5698,7 @@
             e.orbitCd = 0.48;
             const orbitCrit = p.capOrbitCrit && Math.random() < p.critChance;
             const orbitDmg = p.atk * p.damageMult * 0.75 * (p.capOrbitDamage ? 1.5 : 1) * (orbitCrit ? p.critMult : 1);
-            damageEnemy(e, orbitDmg, { color: CLASS_DATA[p.cls].light, knock: p.capOrbitKnock ? 14 : 6, crit: orbitCrit });
+            damageEnemy(e, orbitDmg, { color: CLASS_DATA[p.cls].light, knock: p.capOrbitKnock ? 14 : 6, crit: orbitCrit, damageType: 'sword' });
             addEffect('slash', { x: ox, y: oy, angle: a, r: 10, color: CLASS_DATA[p.cls].light, life: 0.15 });
             if (p.capOrbitSlow && !e.boss) {
               e.slowT = Math.max(e.slowT || 0, 1.2);
@@ -5374,7 +5782,7 @@
         const e = randomEnemyIn(p.x, p.y, 320);
         if (e) {
           drawLightning(e.x, e.y, CLASS_DATA.thunder.light, true, 2.2, 0.2);
-          damageEnemy(e, p.atk * p.damageMult * 2, { color: '#d9c7ff', noCapstone: true });
+          damageEnemy(e, p.atk * p.damageMult * 2, { color: '#d9c7ff', noCapstone: true, damageType: 'explosion' });
         }
       });
     }
@@ -6980,7 +7388,7 @@
           pr.hitIds.add(e);
           if (pr.type === 'sword' || pr.type === 'greatsword') {
             damageEnemy(e, pr.damage, {
-              crit: pr.crit, color: pr.color,
+              crit: pr.crit, color: pr.color, damageType: 'sword',
               knock: pr.type === 'greatsword' ? 9 : 4,
               fromX: pr.x - pr.vx * 0.02, fromY: pr.y - pr.vy * 0.02
             });
@@ -7134,7 +7542,7 @@
             if (dist(e.x, e.y, f.x, f.y) < f.r + e.r) {
               // 场地持续伤害不触发「命中时」圆满（雷暴 / 爆炸 / 霜爆等）：
               // 否则雷池 / 雷暴场的每次跳伤都会再掷雷暴，形成指数级自激循环。
-              damageEnemy(e, f.damage, { color: f.color, dot: true, noCapstone: true, knock: 0 });
+              damageEnemy(e, f.damage, { color: f.color, dot: true, noCapstone: true, knock: 0, damageType: f.type === 'storm' ? 'thunder' : 'field' });
               if (!e.boss) {
                 e.slowT = Math.max(e.slowT, 0.8);
                 e.slowFactor = Math.min(e.slowFactor || 1, 0.55);
@@ -7146,7 +7554,7 @@
           const target = randomEnemyIn(f.x, f.y, f.r);
           if (target) {
             drawLightning(target.x, target.y, CLASS_DATA.thunder.light, true, 1.8, 0.18);
-            damageEnemy(target, f.damage, { color: CLASS_DATA.thunder.light, dot: true, noCapstone: true, knock: 3 });
+            damageEnemy(target, f.damage, { color: CLASS_DATA.thunder.light, dot: true, noCapstone: true, knock: 3, damageType: 'thunder' });
           } else {
             const x = f.x + rand(-f.r * 0.7, f.r * 0.7);
             const y = f.y + rand(-f.r * 0.4, f.r * 0.4);
@@ -10346,9 +10754,410 @@
     console.warn('[ink-rogue] 以下妖物类型缺少专属绘制器，将使用兜底形貌：' + missingRenderers.join(', '));
   }
 
+  // Probe seam: deterministic, side-effect-light entry points for effect verification.
+  // Tests build a clean player, apply a source, and read back plain stat values.
+  function applyBoonStacks(u, times = 1, opts = {}) {
+    const p = game.player;
+    if (!p || !u) return 0;
+    let applied = 0;
+    for (let i = 0; i < Math.max(0, times | 0); i++) {
+      if ((p.taken[u.id] || 0) >= u.max) break;
+      applyUpgradeEffect(u, opts);
+      applied++;
+    }
+    return applied;
+  }
+
+  function collectUpgradeKeys() {
+    const keys = new Set();
+    for (const u of UPGRADES) {
+      for (const tier of u.tiers) {
+        for (const key of tier.keys || []) keys.add(key);
+      }
+    }
+    return [...keys];
+  }
+
+  function collectUpgradeFlags() {
+    const flags = new Set();
+    for (const u of UPGRADES) {
+      for (const tier of u.tiers) {
+        for (const flag of tier.flags || []) flags.add(flag);
+      }
+    }
+    return [...flags];
+  }
+
+  function buildFlagSchema() {
+    const out = {};
+    for (const flag of collectUpgradeFlags()) out[flag] = flagSpecOf(flag);
+    return out;
+  }
+
+  const probe = {
+    newPlayer(classId = 'sword') {
+      if (!CLASS_DATA[classId]) throw new Error(`probe.newPlayer: 未知职业 ${classId}`);
+      clearWorldState();
+      game.cls = classId;
+      game.player = makePlayer(classId);
+      game.level = 1;
+      game.time = 0;
+      game.xp = 0;
+      game.xpNext = BALANCE.xp.firstNext;
+      game.kills = 0;
+      game.state = 'title';
+      return probe.snapshot();
+    },
+    applySource(sourceId, times = 1) {
+      const p = game.player;
+      if (!p) throw new Error('probe.applySource: 先调用 probe.newPlayer');
+      const u = UPGRADES.find((x) => x.id === sourceId);
+      if (u) return applyBoonStacks(u, times, { quiet: true });
+      const relic = RELICS.find((x) => x.id === sourceId);
+      if (relic) {
+        let applied = 0;
+        for (let i = 0; i < Math.max(0, times | 0); i++) {
+          if (p.relicIds.has(relic.id)) break;
+          if (p.relics.length >= 6) throw new Error('probe.applySource: 遗物栏已满');
+          p.relics.push(relic.id);
+          p.relicIds.add(relic.id);
+          relic.apply(p);
+          applied++;
+        }
+        return applied;
+      }
+      throw new Error(`probe.applySource: 未知效果源 ${sourceId}`);
+    },
+    schema() {
+      const fx = {};
+      for (const [key, spec] of Object.entries(FX_SPEC)) {
+        fx[key] = { ...spec };
+        if (spec.synergy) fx[key].synergy = spec.synergy.slice();
+        if (spec.also) fx[key].also = spec.also.slice();
+      }
+      return {
+        fx,
+        fxImpl: Object.keys(FX),
+        flags: buildFlagSchema(),
+        combineRules: ['add', 'mul', 'max', 'set', 'bool']
+      };
+    },
+    listSources() {
+      return {
+        upgrades: UPGRADES.map((u) => ({
+          id: u.id,
+          name: u.name,
+          glyph: u.glyph,
+          kind: u.kind,
+          rarity: u.rarity,
+          max: u.max,
+          classes: (u.classes || []).slice(),
+          requires: (u.requires || []).slice(),
+          synergy: (u.synergy || []).slice(),
+          exclusive: (u.exclusive || []).slice(),
+          branch: u.branch || '',
+          tiers: u.tiers.map((t) => ({
+            desc: t.desc,
+            template: t.template,
+            ops: (t.ops || []).map(([key, val]) => [key, val]),
+            flags: (t.flags || []).slice(),
+            capstone: !!t.capstone
+          }))
+        })),
+        relics: RELICS.map((r) => ({
+          id: r.id,
+          name: r.name,
+          kind: r.kind,
+          desc: stripTags(r.desc)
+        })),
+        enemyPassives: Object.entries(ENEMY_TYPES)
+          .map(([id, e]) => ({
+            id,
+            name: e.name,
+            passives: ENEMY_PASSIVE_KEYS.filter((key) => e[key] !== undefined)
+          }))
+          .filter((entry) => entry.passives.length > 0),
+        statuses: Object.entries(STATUS_SPEC).map(([id, spec]) => ({ id, ...spec })),
+        fields: Object.entries(FIELD_SPEC).map(([id, spec]) => ({ id, ...spec })),
+        environments: CHAPTERS.map((chapter) => ({
+          chapter: chapter.name,
+          env: chapter.env,
+          mechanism: ENV_SPEC[chapter.env] ? { ...ENV_SPEC[chapter.env] } : null
+        }))
+      };
+    },
+    /* 文案模板的反向校验：卡面里的每个数字都必须来自效果值标记或显式固定常量，
+       同时列出「声明了数值但文案里没有数字」的定性效果，供迁移评审逐条确认。 */
+    textAudit() {
+      const audit = { boons: 0, tiers: 0, markers: 0, literals: 0, untouched: [], silent: [], unknownMarkers: [], numberMismatches: [] };
+      for (const u of UPGRADES) {
+        audit.boons++;
+        const cum = {};
+        for (let i = 0; i < u.tiers.length; i++) {
+          const tier = u.tiers[i];
+          for (const [key, val] of tier.ops || []) accumulateFx(cum, key, val);
+          audit.tiers++;
+          const template = tier.template;
+          if (typeof template !== 'string' || !template.includes('{')) {
+            audit.untouched.push({ id: u.id, tier: i + 1 });
+            for (const [key, val] of tier.ops || []) {
+              if (typeof val === 'number') {
+                audit.silent.push({ id: u.id, tier: i + 1, key, value: val, desc: tier.desc });
+              }
+            }
+            continue;
+          }
+          const expected = [];
+          const referenced = new Set();
+          let unknown = false;
+          template.replace(/\{([^}]+)\}/g, (match, body) => {
+            if (body === 'cap') return match;
+            if (body[0] === '=') {
+              audit.literals++;
+              expected.push(body.slice(1));
+              return match;
+            }
+            const [key, second, third] = body.split(':');
+            const fromOp = second === 'op';
+            const fmt = fromOp ? third : second;
+            const ops = (tier.ops || []).filter(([k]) => k === key);
+            if ((fromOp && !ops.length) || (!fromOp && cum[key] === undefined)) {
+              audit.unknownMarkers.push({ id: u.id, tier: i + 1, marker: body });
+              unknown = true;
+              return match;
+            }
+            referenced.add(key);
+            const value = fromOp
+              ? ops.reduce((sum, [, v]) => sum + (typeof v === 'number' ? v : 0), 0)
+              : cum[key];
+            expected.push(fxNumber(value, fmt || FX_FORMAT[key] || 'num'));
+            audit.markers++;
+            return match;
+          });
+          for (const [key, val] of tier.ops || []) {
+            if (typeof val === 'number' && !referenced.has(key)) {
+              audit.silent.push({ id: u.id, tier: i + 1, key, value: val, desc: tier.desc });
+            }
+          }
+          const actual = (tier.desc.match(/\d+(?:\.\d+)?s?/g) || []).sort();
+          const wanted = expected.sort();
+          if (!unknown && JSON.stringify(actual) !== JSON.stringify(wanted)) {
+            audit.numberMismatches.push({ id: u.id, tier: i + 1, expected: wanted, actual, desc: tier.desc, template });
+          }
+        }
+      }
+      return audit;
+    },
+    renderDesc(template, ops = [], cum = {}) {
+      return renderTierDesc(template, ops, cum);
+    },
+    schoolAudit() {
+      const sources = UPGRADES.map((u) => ({
+        id: u.id,
+        name: u.name,
+        requires: (u.requires || []).slice(),
+        classes: (u.classes || []).slice(),
+        synergy: (u.synergy || []).slice(),
+        exclusive: (u.exclusive || []).slice(),
+        branch: u.branch || '',
+        keys: u.tiers[0] ? u.tiers[0].keys.slice() : []
+      }));
+      const unknown = sources.filter((s) => s.synergy.includes('unknown'));
+      const inconsistent = sources.filter((s) =>
+        s.requires.length !== s.classes.length || s.requires.some((c) => !s.classes.includes(c))
+      );
+      return { unknown, inconsistent, sources };
+    },
+    poolAudit(classId, branches) {
+      const classBranches = [...new Set(
+        UPGRADES.filter((u) => (u.requires || []).includes(classId) && u.branch).map((u) => u.branch)
+      )];
+      const openBranches = Array.isArray(branches) ? branches : classBranches;
+      const allowed = UPGRADES.filter((u) => boonAllowedForClass(u, classId) && boonAllowedForBranch(u, openBranches));
+      const ids = new Set(allowed.map((u) => u.id));
+      const offClass = allowed.filter((u) => (u.requires || []).length && !u.requires.includes(classId)).map((u) => u.id);
+      const exclusive = [];
+      for (const u of allowed) {
+        for (const other of u.exclusive || []) {
+          if (ids.has(other)) exclusive.push([u.id, other]);
+        }
+      }
+      return {
+        classId,
+        openBranches,
+        allowed: allowed.map((u) => u.id),
+        offClass,
+        exclusive
+      };
+    },
+    lint() {
+      const usedKeys = collectUpgradeKeys();
+      const fxImpl = Object.keys(FX);
+      const unknownKeys = usedKeys.filter((key) => !FX_SPEC[key]);
+      const implMissingSpec = fxImpl.filter((key) => !FX_SPEC[key]);
+      const specMissingImpl = Object.keys(FX_SPEC).filter((key) => !FX[key]);
+      const flagSchema = buildFlagSchema();
+      const missingFlags = Object.entries(flagSchema)
+        .filter(([, spec]) => spec.mode === 'missing')
+        .map(([flag]) => flag);
+      const deadFlags = Object.entries(flagSchema)
+        .filter(([, spec]) => spec.mode === 'read' && !spec.consumer)
+        .map(([flag]) => flag);
+      return {
+        ok: !unknownKeys.length && !implMissingSpec.length && !specMissingImpl.length && !missingFlags.length && !deadFlags.length,
+        unknownKeys,
+        implMissingSpec,
+        specMissingImpl,
+        missingFlags,
+        deadFlags
+      };
+    },
+    combinePreview(key, values = []) {
+      const spec = FX_SPEC[key];
+      if (!spec) throw new Error(`probe.combinePreview: 未登记效果键 ${key}`);
+      const list = Array.isArray(values) ? values : [values];
+      let out;
+      switch (spec.combine) {
+        case 'add': out = list.reduce((sum, v) => sum + v, 0); break;
+        case 'mul': out = list.reduce((acc, v) => acc * (1 + (spec.invert ? -v : v)), 1); break;
+        case 'max': out = list.length ? Math.max(...list) : 0; break;
+        case 'set': out = list.length ? list[list.length - 1] : 0; break;
+        case 'bool': out = list.some(Boolean); break;
+        default: throw new Error(`probe.combinePreview: ${key} 的合并规则 ${spec.combine} 未实现`);
+      }
+      if (typeof spec.cap === 'number' && typeof out === 'number') out = Math.min(out, spec.cap);
+      return out;
+    },
+    traceFlags(fn) {
+      const original = game.player;
+      if (!original) throw new Error('probe.traceFlags: 先调用 probe.newPlayer');
+      const counts = {};
+      const proxy = new Proxy(original, {
+        get(target, prop, receiver) {
+          if (typeof prop === 'string' && (prop.startsWith('cap') || prop === 'sampleCapstone')) {
+            counts[prop] = (counts[prop] || 0) + 1;
+          }
+          return Reflect.get(target, prop, receiver);
+        }
+      });
+      game.player = proxy;
+      try {
+        fn(proxy);
+      } finally {
+        game.player = original;
+      }
+      return counts;
+    },
+    pairGroups() {
+      const byTarget = {};
+      for (const [key, spec] of Object.entries(FX_SPEC)) {
+        if (!byTarget[spec.target]) byTarget[spec.target] = [];
+        byTarget[spec.target].push(key);
+      }
+      const adj = {};
+      const link = (a, b) => {
+        if (a === b || !FX_SPEC[a] || !FX_SPEC[b]) return;
+        if (!adj[a]) adj[a] = new Set();
+        if (!adj[b]) adj[b] = new Set();
+        adj[a].add(b);
+        adj[b].add(a);
+      };
+      for (const keys of Object.values(byTarget)) {
+        for (let i = 0; i < keys.length; i++) {
+          for (let j = i + 1; j < keys.length; j++) link(keys[i], keys[j]);
+        }
+      }
+      for (const [key, spec] of Object.entries(FX_SPEC)) {
+        for (const other of spec.synergy || []) link(key, other);
+      }
+      const out = {};
+      for (const [key, set] of Object.entries(adj)) out[key] = [...set];
+      return out;
+    },
+    daoAnomalies(player = game.player) {
+      if (!player) return null;
+      return daoAnomalies(player);
+    },
+    attributionEnable(opts = {}) {
+      attributionOn = true;
+      attributionStrict = !!opts.strict;
+      return { enabled: attributionOn, strict: attributionStrict };
+    },
+    attributionDisable() {
+      attributionOn = false;
+      attributionStrict = false;
+      attributionBuffer.length = 0;
+      return true;
+    },
+    attributionClear() {
+      attributionBuffer.length = 0;
+      return true;
+    },
+    attributionRead() {
+      return attributionRead();
+    },
+    attributionSize() {
+      return attributionBuffer.length;
+    },
+    attributionLimit() {
+      return ATTRIBUTION_LIMIT;
+    },
+    damageSiteAudit(sourceText) {
+      if (typeof sourceText !== 'string') throw new Error('probe.damageSiteAudit: 需要 game.js 源文本');
+      const sites = [];
+      const re = /damageEnemy\s*\(/g;
+      let match;
+      while ((match = re.exec(sourceText))) {
+        const start = match.index;
+        const open = sourceText.indexOf('(', start);
+        let depth = 0;
+        let end = open;
+        for (; end < sourceText.length; end++) {
+          const ch = sourceText[end];
+          if (ch === '(') depth++;
+          else if (ch === ')') {
+            depth--;
+            if (depth === 0) break;
+          }
+        }
+        const text = sourceText.slice(start, end + 1);
+        const prefix = sourceText.slice(Math.max(0, start - 24), start);
+        sites.push({
+          line: sourceText.slice(0, start).split('\n').length,
+          isDefinition: /function\s*$/.test(prefix),
+          hasType: /damageType\s*:/.test(text),
+          text: text.replace(/\s+/g, ' ').slice(0, 180)
+        });
+      }
+      const calls = sites.filter((site) => !site.isDefinition);
+      return {
+        total: calls.length,
+        missing: calls.filter((site) => !site.hasType).map((site) => ({ line: site.line, text: site.text })),
+        sites: calls
+      };
+    },
+    snapshot() {
+      const p = game.player;
+      if (!p) return null;
+      const out = {};
+      for (const key of Object.keys(p)) {
+        const value = p[key];
+        if (typeof value === 'number' || typeof value === 'string' || typeof value === 'boolean') {
+          out[key] = value;
+        }
+      }
+      out.taken = { ...p.taken };
+      out.openBranches = Array.isArray(p.openBranches) ? p.openBranches.slice() : [];
+      out.relics = Array.isArray(p.relics) ? p.relics.slice() : [];
+      out.relicIds = p.relicIds instanceof Set ? [...p.relicIds] : [];
+      return out;
+    }
+  };
+
   // Expose a tiny debug surface for automated screenshots / balancing.
   window.__INK__ = {
     game,
+    probe,
     get meta() { return meta; },
     chapters: CHAPTERS,
     difficulties: DIFFICULTIES,
@@ -10372,10 +11181,9 @@
     grantUpgrade: (id) => {
       const u = UPGRADES.find((x) => x.id === id);
       if (!u || !game.player) return false;
-      if ((game.player.taken[u.id] || 0) >= u.max) return false;
-      applyUpgradeEffect(u);
-      updateHud();
-      return true;
+      const applied = applyBoonStacks(u, 1);
+      if (applied) updateHud();
+      return applied > 0;
     },
     previewUpgrade: (id) => {
       const u = UPGRADES.find((x) => x.id === id);
