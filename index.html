@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#090e0d">
   <title>墨境仙劫 | 像素古风肉鸽</title>
   <link rel="stylesheet" href="style.css">
@@ -18,6 +18,8 @@
 
     <!-- ================= 战斗 HUD ================= -->
     <div id="hud" class="hud is-hidden">
+      <div id="touch-zone" class="touch-zone" aria-hidden="true"></div>
+      <div class="low-hp-rim" aria-hidden="true"></div>
       <header class="hud-top">
         <div class="hud-brand">
           <span class="mini-seal">墨</span>
@@ -33,6 +35,7 @@
         <div class="hud-right">
           <div class="kill-counter"><span>斩妖</span><b id="kill-count">0</b></div>
           <button id="mute-btn" class="icon-btn" type="button" title="音效开关" aria-label="音效开关">音</button>
+          <button id="pause-btn" class="icon-btn" type="button" title="暂停游戏 (ESC)" aria-label="暂停游戏">停</button>
         </div>
       </header>
 
@@ -45,12 +48,13 @@
       </div>
 
       <div id="relic-bar" class="relic-bar"></div>
+      <div id="relic-popover" class="relic-popover is-hidden" role="tooltip" aria-hidden="true"></div>
 
       <div class="hud-bottom">
         <div class="vitals">
           <div class="meter-row hp-row">
             <span class="meter-label">气血</span>
-            <div class="meter hp-meter"><i id="hp-fill"></i><span class="meter-shine"></span></div>
+            <div class="meter hp-meter"><i id="hp-fill"></i><i class="shield-fill" id="shield-fill"></i><span class="meter-shine"></span></div>
             <b class="meter-value" id="hp-text">100 / 100</b>
           </div>
           <div class="meter-row xp-row">
@@ -61,12 +65,13 @@
         </div>
 
         <div class="skill-row">
-          <div class="skill-chip dash-chip" id="dash-chip">
+          <div class="skill-chip dash-chip" id="dash-chip" role="button" tabindex="0" aria-label="踏风闪避">
             <div class="chip-icon"><span>闪</span></div>
             <div class="chip-copy"><b>踏风</b><small><kbd>空格</kbd> 闪避</small></div>
             <i class="chip-cd" id="dash-cd-fill"></i>
+            <em id="dash-cd-text"></em>
           </div>
-          <div class="skill-chip art-chip" id="art-chip">
+          <div class="skill-chip art-chip" id="art-chip" role="button" tabindex="0" aria-label="施放主动功法">
             <div class="chip-icon"><span id="art-glyph">剑</span></div>
             <div class="chip-copy"><b id="art-name">万剑归宗</b><small><kbd>Q</kbd> 功法</small></div>
             <i class="chip-cd" id="art-cd-fill"></i>
@@ -79,6 +84,11 @@
       <div id="banner" class="banner">
         <small></small>
         <b></b>
+      </div>
+      <div id="joystick" class="joystick" aria-hidden="true">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-stick" class="joystick-stick"></div>
+        </div>
       </div>
     </div>
 
@@ -100,18 +110,22 @@
           <div class="dao-chip" title="跨局保留，用于解锁传家宝与劫数">
             <span>道行</span><b id="dao-value">0</b>
           </div>
-          <div class="meta-lines">
-            <div class="meta-row" id="diff-row"></div>
-            <div class="meta-row" id="unlock-row"></div>
+          <div class="diff-group" role="group" aria-label="劫数选择">
+            <span class="diff-label">劫数</span>
+            <div class="meta-row diff-row" id="diff-row"></div>
           </div>
+          <button id="open-unlock-btn" class="unlock-entry-btn" type="button" title="查看并解锁传家宝与更高劫数">
+            <span class="unlock-entry-label">藏宝解锁</span>
+            <span id="unlock-badge" class="unlock-badge is-hidden" aria-hidden="true"></span>
+          </button>
           <button id="reset-save" class="save-reset" type="button" title="清除道行与解锁进度">清档</button>
         </div>
-        <p id="meta-msg" class="meta-msg"></p>
+        <p id="meta-msg" class="meta-msg" aria-live="polite"></p>
 
         <div class="choose-head">
           <span>择一脉功法</span>
           <i class="rule"></i>
-          <small>按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</small>
+          <small class="key-hint">按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</small>
         </div>
 
         <div class="class-grid" id="class-grid">
@@ -184,17 +198,38 @@
 
         <footer class="start-foot">
           <div class="controls-hint">
-            <span><kbd>WASD</kbd> 移动</span>
+            <span class="key-hint"><kbd>WASD</kbd> 移动</span>
             <span><i class="dot"></i>自动出招</span>
-            <span><kbd>空格</kbd> 闪避</span>
-            <span><kbd>Q</kbd> 功法</span>
-            <span><kbd>ESC</kbd> 暂停</span>
+            <span class="key-hint"><kbd>空格</kbd> 闪避</span>
+            <span class="key-hint"><kbd>Q</kbd> 功法</span>
+            <span class="key-hint"><kbd>ESC</kbd> 暂停</span>
           </div>
           <div class="start-action">
             <span class="chosen-name" id="chosen-name">青莲剑宗</span>
             <button id="start-btn" class="ink-button" type="button"><span>踏入墨境</span><i>→</i></button>
           </div>
         </footer>
+      </div>
+    </section>
+
+    <!-- ================= 藏宝解锁 ================= -->
+    <section id="unlock-screen" class="overlay unlock-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
+      <div id="unlock-modal" class="modal unlock-modal">
+        <button id="unlock-close-btn" class="modal-close" type="button" aria-label="关闭藏宝阁">×</button>
+        <div class="modal-head compact">
+          <small>山门遗泽</small>
+          <h2 id="unlock-title">藏 宝 阁</h2>
+          <p>消耗道行研习传承，开启传家宝与更高劫数。</p>
+        </div>
+        <div class="unlock-toolbar">
+          <div class="dao-chip">
+            <span>当前道行</span><b id="unlock-dao-value">0</b>
+          </div>
+          <p id="unlock-msg" class="unlock-msg" aria-live="polite"></p>
+        </div>
+        <div id="unlock-grid" class="unlock-grid"></div>
+        <div id="unlock-preview" class="unlock-preview"></div>
+        <div class="modal-hint"><span class="key-hint"><kbd>ESC</kbd> 或 </span>点击空白处返回山门</div>
       </div>
     </section>
 
@@ -207,7 +242,10 @@
           <p>择一件祖师遗物，随你踏入墨境。</p>
         </div>
         <div id="starter-grid" class="starter-grid"></div>
-        <div class="modal-hint">点击遗物 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 择取 · <kbd>ESC</kbd> 返回山门</div>
+        <div class="starter-actions">
+          <button id="starter-back-btn" class="ghost-button tiny" type="button">返回山门</button>
+        </div>
+        <div class="modal-hint">点击遗物<span class="key-hint"> 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 择取 · <kbd>ESC</kbd> 返回山门</span></div>
       </div>
     </section>
 
@@ -219,7 +257,11 @@
           <h2>劫 余</h2>
           <p id="interlude-copy">本章已清</p>
         </div>
-        <div class="interlude-body" id="interlude-body">
+        <div class="modal-tabs is-hidden" id="interlude-tabs" role="tablist" aria-label="劫余视图">
+          <button class="modal-tab is-active" type="button" role="tab" aria-selected="true" data-tab="cards">择抉择</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="daoji">观道基</button>
+        </div>
+        <div class="interlude-body" id="interlude-body" data-active-tab="cards">
           <div id="interlude-grid" class="interlude-grid"></div>
           <aside class="daoji is-hidden" id="daoji-interlude" aria-label="道基"></aside>
         </div>
@@ -235,14 +277,18 @@
           <h2>悟 道</h2>
           <p>第 <b id="lu-level">二</b> 重 · 择一门机缘</p>
         </div>
-        <div class="levelup-body">
+        <div class="modal-tabs" id="levelup-tabs" role="tablist" aria-label="悟道视图">
+          <button class="modal-tab is-active" type="button" role="tab" aria-selected="true" data-tab="cards">择机缘</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="daoji">观道基</button>
+        </div>
+        <div class="levelup-body" id="levelup-body" data-active-tab="cards">
           <div class="upgrade-grid" id="upgrade-grid"></div>
           <aside class="daoji" id="daoji-levelup" aria-label="道基"></aside>
         </div>
         <div class="levelup-actions">
           <button type="button" class="reroll-btn" id="reroll-btn">重掷 · 余 3</button>
         </div>
-        <div class="modal-hint">点击卡牌 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · <kbd>R</kbd> 重掷</div>
+        <div class="modal-hint">点击卡牌<span class="key-hint"> 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · <kbd>R</kbd> 重掷</span></div>
       </div>
     </section>
 
@@ -261,7 +307,15 @@
               <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
               <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
             </div>
-            <div class="pause-tip"><kbd>ESC</kbd> 继续</div>
+            <div class="pause-audio" aria-label="音频设置">
+              <div class="pause-volume-row">
+                <label class="pause-volume-label" for="volume-slider">主音量</label>
+                <input id="volume-slider" class="volume-slider" type="range" min="0" max="100" value="100" aria-label="主音量">
+                <b id="volume-value" class="volume-value">100%</b>
+              </div>
+              <button id="pause-mute-btn" class="ghost-button tiny pause-mute-btn" type="button" aria-pressed="false">音效：开</button>
+            </div>
+            <div class="pause-tip key-hint"><kbd>ESC</kbd> 继续</div>
           </div>
           <aside class="daoji" id="daoji-pause" aria-label="道基"></aside>
         </div>
@@ -288,10 +342,30 @@
           <span>道行</span><b id="end-dao">+0</b>
           <em id="end-unlock"></em>
         </div>
+        <div class="end-daoji-toggle">
+          <button id="end-daoji-btn" class="ghost-button tiny end-daoji-btn" type="button" aria-expanded="false" aria-controls="daoji-end">查看本局道基</button>
+        </div>
+        <aside class="daoji end-daoji is-hidden" id="daoji-end" aria-label="本局道基"></aside>
         <div class="end-actions">
           <button id="again-btn" class="ink-button" type="button"><span>再入墨境</span><i>→</i></button>
           <button id="home-btn" class="ghost-button" type="button">重返山门</button>
         </div>
+      </div>
+    </section>
+
+    <!-- ================= 二次确认 ================= -->
+    <section id="confirm-screen" class="overlay confirm-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <div id="confirm-modal" class="modal confirm-modal">
+        <div class="modal-head compact">
+          <small id="confirm-eyebrow">慎重抉择</small>
+          <h2 id="confirm-title">确 认</h2>
+          <p id="confirm-message"></p>
+        </div>
+        <div class="confirm-actions">
+          <button id="confirm-cancel-btn" class="ghost-button" type="button">取消</button>
+          <button id="confirm-ok-btn" class="ink-button small" type="button"><span id="confirm-ok-text">确认</span><i>→</i></button>
+        </div>
+        <div class="modal-hint key-hint"><kbd>Enter</kbd> 确认 · <kbd>ESC</kbd> 取消</div>
       </div>
     </section>
 
