@@ -221,6 +221,11 @@
     endDao: $('end-dao'),
     endUnlock: $('end-unlock'),
     muteBtn: $('mute-btn'),
+    pauseBtn: $('pause-btn'),
+    touchZone: $('touch-zone'),
+    joystick: $('joystick'),
+    joystickBase: $('joystick-base'),
+    joystickStick: $('joystick-stick'),
     stageSub: $('stage-sub'),
     relicBar: $('relic-bar'),
     daoValue: $('dao-value'),
@@ -2640,6 +2645,7 @@
     dom.stageSub.textContent = chapter.stages[0].name;
     dom.interludeScreen.classList.add('is-hidden');
     game.state = 'playing';
+    syncViewportMode();
     const stageParts = chapter.stages[0].name.split(' · ');
     showBanner(stageParts[1] || chapter.name, chapter.numeral);
     if (idx > 0) showToast(chapter.intro || `${chapter.name} · 妖气更盛`);
@@ -2689,6 +2695,7 @@
   function pauseGame() {
     if (game.state !== 'playing') return;
     game.state = 'paused';
+    syncViewportMode();
     renderDaojiPanel(dom.daojiPause, game.player);
     dom.pause.classList.remove('is-hidden');
   }
@@ -2696,6 +2703,7 @@
   function resumeGame() {
     if (game.state !== 'paused') return;
     game.state = 'playing';
+    syncViewportMode();
     dom.pause.classList.add('is-hidden');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
@@ -2816,9 +2824,27 @@
   }
 
   const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
+  const coarsePointerMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+  let isTouchMode = !!(coarsePointerMq && coarsePointerMq.matches)
+    || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+
+  /** Update input-mode class (`is-touch`) on body so keyboard hints adapt cleanly. */
+  function setTouchMode(enabled) {
+    isTouchMode = !!enabled;
+    document.body.classList.toggle('is-touch', isTouchMode);
+  }
+
+  /** Sync viewport layout classes (`is-playing`, `is-portrait-battle`, `is-mobile-scroll`, `is-touch`). */
   function syncViewportMode() {
+    const isPlaying = game.state === 'playing';
     const isNarrowOrShort = mobileViewportMq ? mobileViewportMq.matches : (window.innerWidth <= 900 || window.innerHeight <= 610);
+    const isPortraitBattle = isPlaying && window.innerHeight > window.innerWidth;
+    document.documentElement.classList.toggle('is-playing', isPlaying);
+    document.body.classList.toggle('is-playing', isPlaying);
+    document.body.classList.toggle('is-portrait-battle', isPortraitBattle);
     document.body.classList.toggle('is-mobile-scroll', game.state === 'title' && isNarrowOrShort);
+    document.body.classList.toggle('is-touch', isTouchMode);
+    if (!isPlaying) resetJoystick();
   }
 
   let confirmState = null;
@@ -2896,6 +2922,7 @@
     game.pendingChapter = 0;
     game.pendingWin = 0;
     game.state = 'interlude';
+    syncViewportMode();
     game.interludeStep = 'root';
     game.interludeRelics = [];
     game.interludeUpgrades = [];
@@ -2941,7 +2968,7 @@
   function renderInterlude() {
     setInterludeDaoji(false);
     if (game.interludeStep === 'root') {
-      dom.interludeHint.innerHTML = '择一项际遇 · 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择';
+      dom.interludeHint.innerHTML = '择一项际遇<span class="key-hint"> · 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</span>';
       dom.interludeGrid.innerHTML = `
         <button class="upgrade-card reward-card" data-index="0" data-rarity="epic" type="button">
           <div class="upgrade-top"><span class="upgrade-icon">春</span><span class="upgrade-meta"><small>体魄 · 劫余</small><b>回春</b></span><span class="upgrade-rank">+30%</span></div>
@@ -3454,6 +3481,112 @@
      INPUT
      ============================================================ */
   const keys = new Set();
+  const JOYSTICK_MAX_RADIUS = 50;
+  const JOYSTICK_DEADZONE = 6;
+  const joystick = {
+    active: false,
+    pointerId: null,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0,
+    x: 0,
+    y: 0
+  };
+
+  function updateJoystickVisual() {
+    if (!dom.joystick) return;
+    dom.joystick.classList.toggle('is-active', joystick.active);
+    if (joystick.active) {
+      dom.joystick.style.left = `${joystick.originX}px`;
+      dom.joystick.style.top = `${joystick.originY}px`;
+    }
+    if (dom.joystickStick) {
+      dom.joystickStick.style.transform = `translate(${joystick.dx}px, ${joystick.dy}px)`;
+    }
+  }
+
+  function resetJoystick() {
+    if (!joystick.active && joystick.x === 0 && joystick.y === 0 && joystick.dx === 0 && joystick.dy === 0) {
+      return;
+    }
+    joystick.active = false;
+    joystick.pointerId = null;
+    joystick.dx = 0;
+    joystick.dy = 0;
+    joystick.x = 0;
+    joystick.y = 0;
+    updateJoystickVisual();
+  }
+
+  function setJoystickVector(x, y) {
+    const nx = Number(x) || 0;
+    const ny = Number(y) || 0;
+    const len = Math.hypot(nx, ny);
+    if (len <= 0.001) {
+      joystick.x = 0;
+      joystick.y = 0;
+    } else if (len > 1) {
+      joystick.x = nx / len;
+      joystick.y = ny / len;
+    } else {
+      joystick.x = nx;
+      joystick.y = ny;
+    }
+  }
+
+  function getHudRect() {
+    if (dom.hud && dom.hud.getBoundingClientRect) {
+      const r = dom.hud.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) return r;
+    }
+    if (dom.frame && dom.frame.getBoundingClientRect) {
+      const r = dom.frame.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) return r;
+    }
+    return { left: 0, top: 0, width: window.innerWidth || 640, height: window.innerHeight || 360 };
+  }
+
+  function isInteractiveHudTarget(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return !!target.closest('button, a, input, select, textarea, #pause-btn, #mute-btn, #dash-chip, #art-chip, #relic-bar, .relic-slot, .skill-chip, .icon-btn, .overlay');
+  }
+
+  function canSpawnJoystickAt(clientX, clientY) {
+    const rect = getHudRect();
+    const relX = (clientX - rect.left) / Math.max(1, rect.width);
+    const relY = (clientY - rect.top) / Math.max(1, rect.height);
+    if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return false;
+    if (document.body.classList.contains('is-portrait-battle')) {
+      const canvasRect = dom.canvas && dom.canvas.getBoundingClientRect ? dom.canvas.getBoundingClientRect() : null;
+      const inLowerZone = canvasRect && canvasRect.height > 0 ? clientY >= canvasRect.bottom - 4 : relY >= 0.35;
+      return inLowerZone && relX <= 0.65;
+    }
+    return relX <= 0.6;
+  }
+
+  function updateJoystickFromClient(clientX, clientY) {
+    const rect = getHudRect();
+    const rawDx = (clientX - rect.left) - joystick.originX;
+    const rawDy = (clientY - rect.top) - joystick.originY;
+    const distLen = Math.hypot(rawDx, rawDy);
+    if (distLen > JOYSTICK_MAX_RADIUS) {
+      const scale = JOYSTICK_MAX_RADIUS / distLen;
+      joystick.dx = rawDx * scale;
+      joystick.dy = rawDy * scale;
+    } else {
+      joystick.dx = rawDx;
+      joystick.dy = rawDy;
+    }
+    if (distLen <= JOYSTICK_DEADZONE) {
+      joystick.x = 0;
+      joystick.y = 0;
+    } else {
+      joystick.x = rawDx / distLen;
+      joystick.y = rawDy / distLen;
+    }
+    updateJoystickVisual();
+  }
 
   function movementVector() {
     let x = 0;
@@ -3462,8 +3595,17 @@
     if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
     if (keys.has('KeyW') || keys.has('ArrowUp')) y -= 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) y += 1;
-    const len = Math.hypot(x, y) || 1;
-    return { x: x / len, y: y / len, moving: x !== 0 || y !== 0 };
+    if (x !== 0 || y !== 0) {
+      const len = Math.hypot(x, y) || 1;
+      return { x: x / len, y: y / len, moving: true };
+    }
+    if (joystick.x !== 0 || joystick.y !== 0) {
+      const len = Math.hypot(joystick.x, joystick.y);
+      const nx = len > 1 ? joystick.x / len : joystick.x;
+      const ny = len > 1 ? joystick.y / len : joystick.y;
+      return { x: nx, y: ny, moving: true };
+    }
+    return { x: 0, y: 0, moving: false };
   }
 
   function tryDash() {
@@ -3473,6 +3615,11 @@
     let dx = mv.x;
     let dy = mv.y;
     if (!mv.moving) { dx = p.facing; dy = 0; }
+    else {
+      const dlen = Math.hypot(dx, dy) || 1;
+      dx /= dlen;
+      dy /= dlen;
+    }
     p.dashX = dx;
     p.dashY = dy;
     p.dashTime = 0.14;
@@ -3509,6 +3656,7 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    setTouchMode(false);
     const code = e.code;
     keys.add(code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
@@ -3580,6 +3728,7 @@
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => {
     keys.clear();
+    resetJoystick();
     if (game.state === 'playing') pauseGame();
   });
   document.addEventListener('visibilitychange', () => {
@@ -3786,6 +3935,7 @@
       return;
     }
     game.state = 'levelup';
+    syncViewportMode();
     dom.luLevel.textContent = cnNum(game.level);
     renderUpgradeChoices();
     dom.levelup.classList.remove('is-hidden');
@@ -3817,6 +3967,7 @@
     applyUpgradeEffect(u);
     dom.levelup.classList.add('is-hidden');
     game.state = 'playing';
+    syncViewportMode();
     showToast(`悟得 · ${u.name}${isCapstone ? '·圆满' : ''}`);
     updateHud();
   }
@@ -10429,9 +10580,105 @@
       if (e.target === dom.confirmScreen) closeConfirmDialog(false);
     });
   }
+  function bindSkillTrigger(el, handler) {
+    if (!el) return;
+    let lastPointerAt = 0;
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      lastPointerAt = Date.now();
+      el.classList.add('is-pressed');
+      handler();
+    });
+    const clearPress = () => el.classList.remove('is-pressed');
+    el.addEventListener('pointerup', clearPress);
+    el.addEventListener('pointercancel', clearPress);
+    el.addEventListener('pointerleave', clearPress);
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (Date.now() - lastPointerAt < 350) {
+        lastPointerAt = 0;
+        return;
+      }
+      handler();
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        handler();
+      }
+    });
+  }
+
+  bindSkillTrigger(dom.dashChip, tryDash);
+  bindSkillTrigger(dom.artChip, trySkill);
+
+  if (dom.pauseBtn) {
+    dom.pauseBtn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      e.stopPropagation();
+    });
+    dom.pauseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pauseGame();
+    });
+  }
+
+  if (dom.hud) {
+    dom.hud.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      if (game.state !== 'playing' || isConfirmOpen() || joystick.active) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (isInteractiveHudTarget(e.target)) return;
+      if (!canSpawnJoystickAt(e.clientX, e.clientY)) return;
+      e.preventDefault();
+      const rect = getHudRect();
+      joystick.active = true;
+      joystick.pointerId = e.pointerId != null ? e.pointerId : 0;
+      joystick.originX = e.clientX - rect.left;
+      joystick.originY = e.clientY - rect.top;
+      joystick.dx = 0;
+      joystick.dy = 0;
+      joystick.x = 0;
+      joystick.y = 0;
+      updateJoystickVisual();
+      try {
+        if (dom.hud.setPointerCapture && e.pointerId != null) dom.hud.setPointerCapture(e.pointerId);
+      } catch (_) { /* ignore synthetic pointer errors */ }
+    });
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    const pid = e.pointerId != null ? e.pointerId : 0;
+    if (!joystick.active || pid !== joystick.pointerId) return;
+    if (game.state !== 'playing') { resetJoystick(); return; }
+    e.preventDefault();
+    updateJoystickFromClient(e.clientX, e.clientY);
+  }, { passive: false });
+
+  function handleJoystickPointerEnd(e) {
+    const pid = e.pointerId != null ? e.pointerId : 0;
+    if (!joystick.active || pid !== joystick.pointerId) return;
+    try {
+      if (dom.hud && dom.hud.releasePointerCapture && e.pointerId != null) dom.hud.releasePointerCapture(e.pointerId);
+    } catch (_) { /* ignore synthetic pointer errors */ }
+    resetJoystick();
+  }
+  window.addEventListener('pointerup', handleJoystickPointerEnd);
+  window.addEventListener('pointercancel', handleJoystickPointerEnd);
+
+  if (coarsePointerMq && coarsePointerMq.addEventListener) {
+    coarsePointerMq.addEventListener('change', (e) => setTouchMode(e.matches));
+  }
+
   window.addEventListener('resize', syncViewportMode);
 
-  window.addEventListener('pointerdown', () => AudioFX.init(), { once: true });
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') setTouchMode(true);
+    AudioFX.init();
+  });
 
   BACKGROUND = makeBackground();
   buildWeather();
@@ -10460,7 +10707,16 @@
     closeConfirmDialog,
     isConfirmOpen,
     syncViewportMode,
+    setTouchMode,
+    isTouchMode: () => isTouchMode,
     tryDash,
+    trySkill,
+    pauseGame,
+    resumeGame,
+    movementVector,
+    joystick: () => ({ ...joystick }),
+    setJoystick: setJoystickVector,
+    resetJoystick,
     relics: RELICS,
     upgrades: UPGRADES,
     daoStats,

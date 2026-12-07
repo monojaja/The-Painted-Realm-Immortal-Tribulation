@@ -18,6 +18,7 @@
 
     <!-- ================= 战斗 HUD ================= -->
     <div id="hud" class="hud is-hidden">
+      <div id="touch-zone" class="touch-zone" aria-hidden="true"></div>
       <header class="hud-top">
         <div class="hud-brand">
           <span class="mini-seal">墨</span>
@@ -33,6 +34,7 @@
         <div class="hud-right">
           <div class="kill-counter"><span>斩妖</span><b id="kill-count">0</b></div>
           <button id="mute-btn" class="icon-btn" type="button" title="音效开关" aria-label="音效开关">音</button>
+          <button id="pause-btn" class="icon-btn" type="button" title="暂停游戏 (ESC)" aria-label="暂停游戏">停</button>
         </div>
       </header>
 
@@ -61,12 +63,12 @@
         </div>
 
         <div class="skill-row">
-          <div class="skill-chip dash-chip" id="dash-chip">
+          <div class="skill-chip dash-chip" id="dash-chip" role="button" tabindex="0" aria-label="踏风闪避">
             <div class="chip-icon"><span>闪</span></div>
             <div class="chip-copy"><b>踏风</b><small><kbd>空格</kbd> 闪避</small></div>
             <i class="chip-cd" id="dash-cd-fill"></i>
           </div>
-          <div class="skill-chip art-chip" id="art-chip">
+          <div class="skill-chip art-chip" id="art-chip" role="button" tabindex="0" aria-label="施放主动功法">
             <div class="chip-icon"><span id="art-glyph">剑</span></div>
             <div class="chip-copy"><b id="art-name">万剑归宗</b><small><kbd>Q</kbd> 功法</small></div>
             <i class="chip-cd" id="art-cd-fill"></i>
@@ -79,6 +81,11 @@
       <div id="banner" class="banner">
         <small></small>
         <b></b>
+      </div>
+      <div id="joystick" class="joystick" aria-hidden="true">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-stick" class="joystick-stick"></div>
+        </div>
       </div>
     </div>
 
@@ -111,7 +118,7 @@
         <div class="choose-head">
           <span>择一脉功法</span>
           <i class="rule"></i>
-          <small>按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</small>
+          <small class="key-hint">按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</small>
         </div>
 
         <div class="class-grid" id="class-grid">
@@ -184,11 +191,11 @@
 
         <footer class="start-foot">
           <div class="controls-hint">
-            <span><kbd>WASD</kbd> 移动</span>
+            <span class="key-hint"><kbd>WASD</kbd> 移动</span>
             <span><i class="dot"></i>自动出招</span>
-            <span><kbd>空格</kbd> 闪避</span>
-            <span><kbd>Q</kbd> 功法</span>
-            <span><kbd>ESC</kbd> 暂停</span>
+            <span class="key-hint"><kbd>空格</kbd> 闪避</span>
+            <span class="key-hint"><kbd>Q</kbd> 功法</span>
+            <span class="key-hint"><kbd>ESC</kbd> 暂停</span>
           </div>
           <div class="start-action">
             <span class="chosen-name" id="chosen-name">青莲剑宗</span>
@@ -207,7 +214,7 @@
           <p>择一件祖师遗物，随你踏入墨境。</p>
         </div>
         <div id="starter-grid" class="starter-grid"></div>
-        <div class="modal-hint">点击遗物 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 择取 · <kbd>ESC</kbd> 返回山门</div>
+        <div class="modal-hint">点击遗物<span class="key-hint"> 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 择取 · <kbd>ESC</kbd> 返回山门</span></div>
       </div>
     </section>
 
@@ -242,7 +249,7 @@
         <div class="levelup-actions">
           <button type="button" class="reroll-btn" id="reroll-btn">重掷 · 余 3</button>
         </div>
-        <div class="modal-hint">点击卡牌 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · <kbd>R</kbd> 重掷</div>
+        <div class="modal-hint">点击卡牌<span class="key-hint"> 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · <kbd>R</kbd> 重掷</span></div>
       </div>
     </section>
 
@@ -261,7 +268,7 @@
               <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
               <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
             </div>
-            <div class="pause-tip"><kbd>ESC</kbd> 继续</div>
+            <div class="pause-tip key-hint"><kbd>ESC</kbd> 继续</div>
           </div>
           <aside class="daoji" id="daoji-pause" aria-label="道基"></aside>
         </div>
@@ -307,7 +314,7 @@
           <button id="confirm-cancel-btn" class="ghost-button" type="button">取消</button>
           <button id="confirm-ok-btn" class="ink-button small" type="button"><span id="confirm-ok-text">确认</span><i>→</i></button>
         </div>
-        <div class="modal-hint"><kbd>Enter</kbd> 确认 · <kbd>ESC</kbd> 取消</div>
+        <div class="modal-hint key-hint"><kbd>Enter</kbd> 确认 · <kbd>ESC</kbd> 取消</div>
       </div>
     </section>
 
