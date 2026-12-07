@@ -100,13 +100,17 @@
           <div class="dao-chip" title="跨局保留，用于解锁传家宝与劫数">
             <span>道行</span><b id="dao-value">0</b>
           </div>
-          <div class="meta-lines">
-            <div class="meta-row" id="diff-row"></div>
-            <div class="meta-row" id="unlock-row"></div>
+          <div class="diff-group" role="group" aria-label="劫数选择">
+            <span class="diff-label">劫数</span>
+            <div class="meta-row diff-row" id="diff-row"></div>
           </div>
+          <button id="open-unlock-btn" class="unlock-entry-btn" type="button" title="查看并解锁传家宝与更高劫数">
+            <span class="unlock-entry-label">藏宝解锁</span>
+            <span id="unlock-badge" class="unlock-badge is-hidden" aria-hidden="true"></span>
+          </button>
           <button id="reset-save" class="save-reset" type="button" title="清除道行与解锁进度">清档</button>
         </div>
-        <p id="meta-msg" class="meta-msg"></p>
+        <p id="meta-msg" class="meta-msg" aria-live="polite"></p>
 
         <div class="choose-head">
           <span>择一脉功法</span>
@@ -198,6 +202,27 @@
       </div>
     </section>
 
+    <!-- ================= 藏宝解锁 ================= -->
+    <section id="unlock-screen" class="overlay unlock-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="unlock-title">
+      <div id="unlock-modal" class="modal unlock-modal">
+        <button id="unlock-close-btn" class="modal-close" type="button" aria-label="关闭藏宝阁">×</button>
+        <div class="modal-head compact">
+          <small>山门遗泽</small>
+          <h2 id="unlock-title">藏 宝 阁</h2>
+          <p>消耗道行研习传承，开启传家宝与更高劫数。</p>
+        </div>
+        <div class="unlock-toolbar">
+          <div class="dao-chip">
+            <span>当前道行</span><b id="unlock-dao-value">0</b>
+          </div>
+          <p id="unlock-msg" class="unlock-msg" aria-live="polite"></p>
+        </div>
+        <div id="unlock-grid" class="unlock-grid"></div>
+        <div id="unlock-preview" class="unlock-preview"></div>
+        <div class="modal-hint"><kbd>ESC</kbd> 或点击空白处返回山门</div>
+      </div>
+    </section>
+
     <!-- ================= 传家宝 ================= -->
     <section id="starter-screen" class="overlay starter-screen is-hidden">
       <div class="modal starter-modal">
@@ -207,6 +232,9 @@
           <p>择一件祖师遗物，随你踏入墨境。</p>
         </div>
         <div id="starter-grid" class="starter-grid"></div>
+        <div class="starter-actions">
+          <button id="starter-back-btn" class="ghost-button tiny" type="button">返回山门</button>
+        </div>
         <div class="modal-hint">点击遗物 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 择取 · <kbd>ESC</kbd> 返回山门</div>
       </div>
     </section>
