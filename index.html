@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#090e0d">
   <title>墨境仙劫 | 像素古风肉鸽</title>
   <link rel="stylesheet" href="style.css">
@@ -292,6 +292,22 @@
           <button id="again-btn" class="ink-button" type="button"><span>再入墨境</span><i>→</i></button>
           <button id="home-btn" class="ghost-button" type="button">重返山门</button>
         </div>
+      </div>
+    </section>
+
+    <!-- ================= 二次确认 ================= -->
+    <section id="confirm-screen" class="overlay confirm-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+      <div id="confirm-modal" class="modal confirm-modal">
+        <div class="modal-head compact">
+          <small id="confirm-eyebrow">慎重抉择</small>
+          <h2 id="confirm-title">确 认</h2>
+          <p id="confirm-message"></p>
+        </div>
+        <div class="confirm-actions">
+          <button id="confirm-cancel-btn" class="ghost-button" type="button">取消</button>
+          <button id="confirm-ok-btn" class="ink-button small" type="button"><span id="confirm-ok-text">确认</span><i>→</i></button>
+        </div>
+        <div class="modal-hint"><kbd>Enter</kbd> 确认 · <kbd>ESC</kbd> 取消</div>
       </div>
     </section>
 
