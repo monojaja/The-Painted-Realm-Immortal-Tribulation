@@ -179,6 +179,8 @@
     hud: $('hud'),
     start: $('start-screen'),
     levelup: $('levelup-screen'),
+    levelupBody: $('levelup-body'),
+    levelupTabs: $('levelup-tabs'),
     pause: $('pause-screen'),
     daojiLevelup: $('daoji-levelup'),
     daojiPause: $('daoji-pause'),
@@ -236,6 +238,7 @@
     unlockGrid: $('unlock-grid'),
     unlockPreview: $('unlock-preview'),
     interludeScreen: $('interlude-screen'),
+    interludeTabs: $('interlude-tabs'),
     interludeBody: $('interlude-body'),
     interludeGrid: $('interlude-grid'),
     daojiInterlude: $('daoji-interlude'),
@@ -3112,10 +3115,40 @@
     AudioFX.level();
   }
 
+  /**
+   * Switch a modal's active view tab ('cards' | 'daoji') and sync ARIA/active state.
+   */
+  function setModalTab(bodyEl, tabsEl, tab = 'cards') {
+    const active = tab === 'daoji' ? 'daoji' : 'cards';
+    if (bodyEl) bodyEl.dataset.activeTab = active;
+    if (!tabsEl) return;
+    tabsEl.querySelectorAll('.modal-tab').forEach((btn) => {
+      const on = btn.dataset.tab === active;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  /**
+   * Bind click handlers on a modal tab bar to toggle between card choices and Daoji.
+   */
+  function bindModalTabs(tabsEl, bodyEl, onSwitch) {
+    if (!tabsEl) return;
+    tabsEl.querySelectorAll('.modal-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab === 'daoji' ? 'daoji' : 'cards';
+        setModalTab(bodyEl, tabsEl, tab);
+        if (typeof onSwitch === 'function') onSwitch(tab);
+      });
+    });
+  }
+
   function setInterludeDaoji(visible) {
     if (!dom.daojiInterlude || !dom.interludeBody) return;
     dom.daojiInterlude.classList.toggle('is-hidden', !visible);
     dom.interludeBody.classList.toggle('has-daoji', visible);
+    if (dom.interludeTabs) dom.interludeTabs.classList.toggle('is-hidden', !visible);
+    setModalTab(dom.interludeBody, dom.interludeTabs, 'cards');
     if (visible) {
       renderDaojiPanel(dom.daojiInterlude, game.player, { syncHeight: true, grid: dom.interludeGrid });
     } else {
@@ -3126,6 +3159,7 @@
 
   function renderInterlude() {
     setInterludeDaoji(false);
+    dom.interludeGrid.classList.remove('four');
     if (game.interludeStep === 'root') {
       dom.interludeHint.innerHTML = '择一项际遇 · 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择';
       dom.interludeGrid.innerHTML = `
@@ -3535,7 +3569,10 @@
 
   function syncDaojiHeight(panel, grid) {
     if (!panel || !grid) return;
-    if (window.matchMedia('(max-width: 760px)').matches) {
+    const isNarrow = window.matchMedia
+      ? window.matchMedia('(max-width: 900px)').matches
+      : window.innerWidth <= 900;
+    if (isNarrow) {
       panel.style.height = '';
       return;
     }
@@ -3563,7 +3600,7 @@
       + daoAnomalyGroup('capstone', '圆满质变', anomalies.capstones)
       + daoAnomalyGroup('epic', '秘品', anomalies.epics)
       + daoAnomalyGroup('relic', '遗物被动', anomalies.relics);
-    const fold = opts.fold !== undefined ? !!opts.fold : window.innerWidth <= 760;
+    const fold = opts.fold !== undefined ? !!opts.fold : (panel === dom.daojiPause && window.innerWidth <= 760);
     const section = (cls, title, body, open = false) => (fold
       ? `<details class="${cls} daoji-fold"${open ? ' open' : ''}><summary class="daoji-title">${title}</summary>${body}</details>`
       : `<section class="${cls}"><h3 class="daoji-title">${title}</h3>${body}</section>`);
@@ -3960,6 +3997,7 @@
     p.rerolls--;
     game.choices = next;
     if (game.choices.some((u) => isOwnedUnfinished(u, p))) p.boonPity = 0;
+    setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
     renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
     AudioFX.tone(520, 0.08, 'sine', 0.02);
@@ -3981,6 +4019,7 @@
     }
     game.state = 'levelup';
     dom.luLevel.textContent = cnNum(game.level);
+    setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
     dom.levelup.classList.remove('is-hidden');
     renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
@@ -10615,6 +10654,8 @@
   $('again-btn').addEventListener('click', restartRun);
   $('home-btn').addEventListener('click', goHome);
   if (dom.rerollBtn) dom.rerollBtn.addEventListener('click', rerollChoices);
+  bindModalTabs(dom.levelupTabs, dom.levelupBody, () => syncDaojiHeight(dom.daojiLevelup, dom.upgradeGrid));
+  bindModalTabs(dom.interludeTabs, dom.interludeBody, () => syncDaojiHeight(dom.daojiInterlude, dom.interludeGrid));
   if (dom.resetSave) dom.resetSave.addEventListener('click', resetSave);
   if (dom.openUnlockBtn) dom.openUnlockBtn.addEventListener('click', openUnlockModal);
   if (dom.unlockCloseBtn) dom.unlockCloseBtn.addEventListener('click', closeUnlockModal);
