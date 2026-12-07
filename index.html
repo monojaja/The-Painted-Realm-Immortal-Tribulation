@@ -219,7 +219,11 @@
           <h2>劫 余</h2>
           <p id="interlude-copy">本章已清</p>
         </div>
-        <div class="interlude-body" id="interlude-body">
+        <div class="modal-tabs is-hidden" id="interlude-tabs" role="tablist" aria-label="劫余视图">
+          <button class="modal-tab is-active" type="button" role="tab" aria-selected="true" data-tab="cards">择抉择</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="daoji">观道基</button>
+        </div>
+        <div class="interlude-body" id="interlude-body" data-active-tab="cards">
           <div id="interlude-grid" class="interlude-grid"></div>
           <aside class="daoji is-hidden" id="daoji-interlude" aria-label="道基"></aside>
         </div>
@@ -235,7 +239,11 @@
           <h2>悟 道</h2>
           <p>第 <b id="lu-level">二</b> 重 · 择一门机缘</p>
         </div>
-        <div class="levelup-body">
+        <div class="modal-tabs" id="levelup-tabs" role="tablist" aria-label="悟道视图">
+          <button class="modal-tab is-active" type="button" role="tab" aria-selected="true" data-tab="cards">择机缘</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="daoji">观道基</button>
+        </div>
+        <div class="levelup-body" id="levelup-body" data-active-tab="cards">
           <div class="upgrade-grid" id="upgrade-grid"></div>
           <aside class="daoji" id="daoji-levelup" aria-label="道基"></aside>
         </div>
