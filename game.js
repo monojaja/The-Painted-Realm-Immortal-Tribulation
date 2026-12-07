@@ -225,9 +225,16 @@
     relicBar: $('relic-bar'),
     daoValue: $('dao-value'),
     diffRow: $('diff-row'),
-    unlockRow: $('unlock-row'),
+    openUnlockBtn: $('open-unlock-btn'),
+    unlockBadge: $('unlock-badge'),
     metaMsg: $('meta-msg'),
     resetSave: $('reset-save'),
+    unlockScreen: $('unlock-screen'),
+    unlockCloseBtn: $('unlock-close-btn'),
+    unlockDaoValue: $('unlock-dao-value'),
+    unlockMsg: $('unlock-msg'),
+    unlockGrid: $('unlock-grid'),
+    unlockPreview: $('unlock-preview'),
     interludeScreen: $('interlude-screen'),
     interludeBody: $('interlude-body'),
     interludeGrid: $('interlude-grid'),
@@ -236,6 +243,7 @@
     interludeHint: $('interlude-hint'),
     starterScreen: $('starter-screen'),
     starterGrid: $('starter-grid'),
+    starterBackBtn: $('starter-back-btn'),
     confirmScreen: $('confirm-screen'),
     confirmModal: $('confirm-modal'),
     confirmEyebrow: $('confirm-eyebrow'),
@@ -1549,9 +1557,33 @@
     tier3: { id: 'tier3', name: '三劫', hp: 1.45, dmg: 1.45, dao: 2.2, desc: '妖物气血与伤害 +45%' }
   };
   const UNLOCKS = {
-    starter: { id: 'starter', name: '传家宝', cost: 25, desc: '开局可从三件传家宝中择一带入。' },
-    tier2: { id: 'tier2', name: '二劫', cost: 45, desc: '解锁二劫难度，需先通关一次。' },
-    tier3: { id: 'tier3', name: '三劫', cost: 90, desc: '解锁三劫难度，需先通关二劫。' }
+    starter: {
+      id: 'starter',
+      name: '传家宝',
+      tag: '山门秘藏',
+      cost: 25,
+      prereq: '无前置条件',
+      desc: '开局可从三件传家宝中择一带入。',
+      detail: '解锁后每次踏入墨境前，可从三件祖师遗物中择一带入开局。'
+    },
+    tier2: {
+      id: 'tier2',
+      name: '二劫',
+      tag: '劫数试炼',
+      cost: 45,
+      prereq: '需先通关一劫（五章道成）',
+      desc: '解锁二劫难度，需先通关一次。',
+      detail: '妖物气血与伤害 +20%，结算道行收益提升至 1.5 倍。'
+    },
+    tier3: {
+      id: 'tier3',
+      name: '三劫',
+      tag: '劫数试炼',
+      cost: 90,
+      prereq: '需先通关二劫（五章道成）',
+      desc: '解锁三劫难度，需先通关二劫。',
+      detail: '妖物气血与伤害 +45%，结算道行收益提升至 2.2 倍。'
+    }
   };
 
   function defaultMeta() {
@@ -2549,6 +2581,7 @@
   }
 
   function showStarterSelect() {
+    closeUnlockModal();
     game.state = 'starter';
     syncViewportMode();
     game.starterRelic = null;
@@ -2572,6 +2605,7 @@
   }
 
   function beginRun(starterId) {
+    closeUnlockModal();
     resetRun(game.cls);
     syncViewportMode();
     game.starterRelic = starterId || null;
@@ -2653,6 +2687,7 @@
 
   function goHome() {
     closeConfirmDialog(false);
+    closeUnlockModal();
     game.player = null;
     game.enemies = [];
     game.projectiles = [];
@@ -2752,34 +2787,77 @@
     return dao;
   }
 
+  /**
+   * Compute prerequisite, affordability, and display state for one meta unlock.
+   */
+  function getUnlockStatus(id) {
+    const def = UNLOCKS[id];
+    if (!def) return null;
+    const unlocked = !!meta.unlocks[id];
+    const prereqMet = id === 'tier2'
+      ? meta.victories >= 1
+      : id === 'tier3'
+        ? meta.tier2Victories >= 1
+        : true;
+    const affordable = !unlocked && prereqMet && meta.dao >= def.cost;
+    const state = unlocked
+      ? 'unlocked'
+      : !prereqMet
+        ? 'locked'
+        : affordable
+          ? 'affordable'
+          : 'insufficient';
+    const stateLabel = state === 'unlocked'
+      ? '已解锁'
+      : state === 'locked'
+        ? '未达成前置'
+        : state === 'affordable'
+          ? '可解锁'
+          : '道行不足';
+    return { def, unlocked, prereqMet, affordable, state, stateLabel };
+  }
+
+  function affordableUnlocks() {
+    return Object.keys(UNLOCKS)
+      .map(getUnlockStatus)
+      .filter((s) => s && s.affordable);
+  }
+
   function nextUnlockHint() {
-    const names = [];
-    if (!meta.unlocks.starter && meta.dao >= UNLOCKS.starter.cost) names.push('传家宝');
-    if (!meta.unlocks.tier2 && meta.victories > 0 && meta.dao >= UNLOCKS.tier2.cost) names.push('二劫');
-    if (!meta.unlocks.tier3 && meta.tier2Victories > 0 && meta.dao >= UNLOCKS.tier3.cost) names.push('三劫');
+    const names = affordableUnlocks().map((s) => s.def.name);
     return names.length ? `可解锁 · ${names.join(' / ')}` : '';
   }
 
   function setMetaMsg(text) {
-    if (!dom.metaMsg) return;
-    dom.metaMsg.textContent = text;
+    if (dom.metaMsg) dom.metaMsg.textContent = text;
+    if (dom.unlockMsg) dom.unlockMsg.textContent = text;
     clearTimeout(metaMsgTimer);
-    metaMsgTimer = setTimeout(() => { dom.metaMsg.textContent = ''; }, 2400);
+    metaMsgTimer = setTimeout(() => {
+      if (dom.metaMsg) dom.metaMsg.textContent = '';
+      if (dom.unlockMsg) dom.unlockMsg.textContent = '';
+    }, 2400);
   }
 
   function buyUnlock(id) {
-    const def = UNLOCKS[id];
-    if (!def || meta.unlocks[id]) return;
-    if (id === 'tier2' && meta.victories < 1) { setMetaMsg('需先通关一次'); return; }
-    if (id === 'tier3' && meta.tier2Victories < 1) { setMetaMsg('需先通关二劫'); return; }
-    if (meta.dao < def.cost) { setMetaMsg('道行不足'); return; }
-    meta.dao -= def.cost;
+    const status = getUnlockStatus(id);
+    if (!status || status.unlocked) return false;
+    if (!status.prereqMet) {
+      setMetaMsg(id === 'tier2' ? '需先通关一次' : '需先通关二劫');
+      return false;
+    }
+    if (!status.affordable) {
+      setMetaMsg('道行不足');
+      return false;
+    }
+    meta.dao -= status.def.cost;
     meta.unlocks[id] = true;
     if (id === 'tier2') meta.difficulty = 'tier2';
     if (id === 'tier3') meta.difficulty = 'tier3';
     saveMeta();
     renderMetaUI();
-    setMetaMsg(`已解锁 · ${def.name}`);
+    setMetaMsg(`已解锁 · ${status.def.name}`);
+    AudioFX.level();
+    return true;
   }
 
   function selectDifficulty(id) {
@@ -2791,28 +2869,136 @@
     renderMetaUI();
   }
 
+  function unlockCardHtml(status) {
+    const d = status.def;
+    const footText = status.state === 'affordable'
+      ? '点击消耗道行解锁'
+      : status.state === 'unlocked'
+        ? '已纳入山门传承'
+        : status.state === 'locked'
+          ? '未达成前置条件'
+          : `还差 ${Math.max(0, d.cost - meta.dao)} 道行`;
+    return `<button class="unlock-card is-${status.state}" data-unlock="${d.id}" data-state="${status.state}" type="button" ${status.unlocked ? 'disabled' : ''} aria-disabled="${status.state !== 'affordable'}">
+      <div class="unlock-card-top">
+        <span class="unlock-tag">${d.tag}</span>
+        <span class="unlock-status is-${status.state}">${status.stateLabel}</span>
+      </div>
+      <div class="unlock-card-head">
+        <h3>${d.name}</h3>
+        <span class="unlock-cost"><em>道行</em><b>${d.cost}</b></span>
+      </div>
+      <p class="unlock-desc">${d.detail || d.desc}</p>
+      <div class="unlock-prereq ${status.prereqMet ? 'is-met' : 'is-unmet'}">
+        <span>前置</span><b>${d.prereq}</b>
+      </div>
+      <div class="unlock-card-foot">
+        <span>${footText}</span>
+        ${status.state === 'affordable' ? '<i>开启 →</i>' : ''}
+      </div>
+    </button>`;
+  }
+
+  function starterPreviewHtml() {
+    const unlocked = !!meta.unlocks.starter;
+    const items = STARTER_RELICS.map((id) => relicById(id)).filter(Boolean).map((r) => `
+      <div class="unlock-relic-item" data-relic="${r.id}">
+        <span class="unlock-relic-glyph">${r.glyph}</span>
+        <div class="unlock-relic-body">
+          <div class="unlock-relic-title"><b>${r.name}</b><small>${r.kind}</small></div>
+          <p>${r.desc}</p>
+        </div>
+      </div>
+    `).join('');
+    return `<div class="unlock-preview-head">
+        <span>传家宝一览</span>
+        <small>${unlocked ? '已解锁 · 开局三选一' : '解锁「传家宝」后可于开局择一带入'}</small>
+      </div>
+      <div class="unlock-relic-list">${items}</div>`;
+  }
+
+  /**
+   * Render all meta unlocks and starter relic previews inside #unlock-screen.
+   */
+  function renderUnlockModal() {
+    if (dom.unlockDaoValue) dom.unlockDaoValue.textContent = String(meta.dao);
+    if (dom.unlockGrid) {
+      const cards = Object.keys(UNLOCKS)
+        .map(getUnlockStatus)
+        .filter(Boolean)
+        .map(unlockCardHtml)
+        .join('');
+      dom.unlockGrid.innerHTML = cards;
+      dom.unlockGrid.querySelectorAll('.unlock-card').forEach((btn) => {
+        btn.addEventListener('click', () => buyUnlock(btn.dataset.unlock));
+      });
+    }
+    if (dom.unlockPreview) {
+      dom.unlockPreview.classList.toggle('is-unlocked', !!meta.unlocks.starter);
+      dom.unlockPreview.innerHTML = starterPreviewHtml();
+    }
+  }
+
   function renderMetaUI() {
     if (!dom.daoValue) return;
     dom.daoValue.textContent = String(meta.dao);
-    const diffButtons = Object.values(DIFFICULTIES).map((d) => {
-      const unlocked = d.id === 'tier1' || (d.id === 'tier2' ? meta.unlocks.tier2 : meta.unlocks.tier3);
-      const active = meta.difficulty === d.id;
-      return `<button class="diff-btn${active ? ' active' : ''}" data-diff="${d.id}" type="button" ${unlocked ? '' : 'disabled'} title="${d.desc}">${d.name}</button>`;
-    }).join('');
-    dom.diffRow.innerHTML = diffButtons;
-    dom.diffRow.querySelectorAll('.diff-btn').forEach((btn) => {
-      btn.addEventListener('click', () => selectDifficulty(btn.dataset.diff));
-    });
-    const unlockButtons = Object.values(UNLOCKS).filter((u) => !meta.unlocks[u.id]).map((u) => {
-      const locked = (u.id === 'tier2' && meta.victories < 1) || (u.id === 'tier3' && meta.tier2Victories < 1);
-      const afford = meta.dao >= u.cost && !locked;
-      const note = locked ? (u.id === 'tier2' ? ' · 需通关' : ' · 需通关二劫') : '';
-      return `<button class="unlock-btn" data-unlock="${u.id}" type="button" ${afford ? '' : 'disabled'} title="${u.desc}">${u.name} · ${u.cost}${note}</button>`;
-    }).join('');
-    dom.unlockRow.innerHTML = unlockButtons;
-    dom.unlockRow.querySelectorAll('.unlock-btn').forEach((btn) => {
-      btn.addEventListener('click', () => buyUnlock(btn.dataset.unlock));
-    });
+    if (dom.diffRow) {
+      const diffButtons = Object.values(DIFFICULTIES).map((d) => {
+        const unlocked = d.id === 'tier1' || (d.id === 'tier2' ? meta.unlocks.tier2 : meta.unlocks.tier3);
+        const active = meta.difficulty === d.id;
+        const lockNote = d.id === 'tier2'
+          ? (meta.victories < 1 ? '（需先通关一劫后解锁）' : '（可于藏宝解锁开启）')
+          : d.id === 'tier3'
+            ? (meta.tier2Victories < 1 ? '（需先通关二劫后解锁）' : '（可于藏宝解锁开启）')
+            : '';
+        const title = unlocked ? d.desc : `${d.desc}${lockNote}`;
+        return `<button class="diff-btn${active ? ' active' : ''}${unlocked ? '' : ' is-locked'}" data-diff="${d.id}" type="button" ${unlocked ? '' : 'disabled'} title="${title}">${d.name}${unlocked ? '' : '<span class="diff-lock" aria-hidden="true">锁</span>'}</button>`;
+      }).join('');
+      dom.diffRow.innerHTML = diffButtons;
+      dom.diffRow.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => selectDifficulty(btn.dataset.diff));
+      });
+    }
+    const ready = affordableUnlocks();
+    const hint = nextUnlockHint();
+    if (dom.openUnlockBtn) {
+      dom.openUnlockBtn.classList.toggle('has-unlock', ready.length > 0);
+      dom.openUnlockBtn.title = hint || '查看传家宝与劫数解锁进度';
+    }
+    if (dom.unlockBadge) {
+      dom.unlockBadge.classList.toggle('is-hidden', ready.length === 0);
+      dom.unlockBadge.textContent = ready.length > 0 ? String(ready.length) : '';
+    }
+    renderUnlockModal();
+  }
+
+  let unlockOpener = null;
+
+  function isUnlockOpen() {
+    return !!(dom.unlockScreen && !dom.unlockScreen.classList.contains('is-hidden'));
+  }
+
+  /**
+   * Open the meta unlocks modal (#unlock-screen) and focus an actionable control.
+   */
+  function openUnlockModal() {
+    if (!dom.unlockScreen || game.state !== 'title') return;
+    unlockOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (dom.unlockMsg) dom.unlockMsg.textContent = '';
+    renderUnlockModal();
+    dom.unlockScreen.classList.remove('is-hidden');
+    const firstAffordable = dom.unlockGrid ? dom.unlockGrid.querySelector('.unlock-card.is-affordable') : null;
+    const focusTarget = firstAffordable || dom.unlockCloseBtn;
+    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+  }
+
+  function closeUnlockModal() {
+    if (!isUnlockOpen()) return false;
+    dom.unlockScreen.classList.add('is-hidden');
+    if (unlockOpener && typeof unlockOpener.focus === 'function' && document.contains(unlockOpener)) {
+      unlockOpener.focus();
+    }
+    unlockOpener = null;
+    return true;
   }
 
   const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
@@ -3521,6 +3707,14 @@
       } else if (code === 'Enter' || code === 'NumpadEnter') {
         e.preventDefault();
         closeConfirmDialog(true);
+      }
+      return;
+    }
+
+    if (isUnlockOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeUnlockModal();
       }
       return;
     }
@@ -10422,6 +10616,14 @@
   $('home-btn').addEventListener('click', goHome);
   if (dom.rerollBtn) dom.rerollBtn.addEventListener('click', rerollChoices);
   if (dom.resetSave) dom.resetSave.addEventListener('click', resetSave);
+  if (dom.openUnlockBtn) dom.openUnlockBtn.addEventListener('click', openUnlockModal);
+  if (dom.unlockCloseBtn) dom.unlockCloseBtn.addEventListener('click', closeUnlockModal);
+  if (dom.unlockScreen) {
+    dom.unlockScreen.addEventListener('click', (e) => {
+      if (e.target === dom.unlockScreen) closeUnlockModal();
+    });
+  }
+  if (dom.starterBackBtn) dom.starterBackBtn.addEventListener('click', goHome);
   if (dom.confirmOkBtn) dom.confirmOkBtn.addEventListener('click', () => closeConfirmDialog(true));
   if (dom.confirmCancelBtn) dom.confirmCancelBtn.addEventListener('click', () => closeConfirmDialog(false));
   if (dom.confirmScreen) {
@@ -10451,6 +10653,7 @@
     get meta() { return meta; },
     chapters: CHAPTERS,
     difficulties: DIFFICULTIES,
+    unlocks: UNLOCKS,
     balance: BALANCE,
     arena: ARENA,
     keys,
@@ -10459,6 +10662,13 @@
     showConfirm,
     closeConfirmDialog,
     isConfirmOpen,
+    openUnlockModal,
+    closeUnlockModal,
+    isUnlockOpen,
+    buyUnlock,
+    selectDifficulty,
+    renderMetaUI,
+    nextUnlockHint,
     syncViewportMode,
     tryDash,
     relics: RELICS,
