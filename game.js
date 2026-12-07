@@ -200,6 +200,8 @@
     stageName: $('stage-name'),
     kills: $('kill-count'),
     hpFill: $('hp-fill'),
+    hpMeter: $('hp-fill') ? $('hp-fill').parentElement : null,
+    shieldFill: $('shield-fill'),
     hpText: $('hp-text'),
     xpFill: $('xp-fill'),
     levelText: $('level-text'),
@@ -210,6 +212,7 @@
     artCdText: $('art-cd-text'),
     dashChip: $('dash-chip'),
     dashCdFill: $('dash-cd-fill'),
+    dashCdText: $('dash-cd-text'),
     bossWrap: $('boss-wrap'),
     bossFill: $('boss-fill'),
     bossPct: $('boss-pct'),
@@ -238,6 +241,7 @@
     joystickStick: $('joystick-stick'),
     stageSub: $('stage-sub'),
     relicBar: $('relic-bar'),
+    relicPopover: $('relic-popover'),
     daoValue: $('dao-value'),
     diffRow: $('diff-row'),
     openUnlockBtn: $('open-unlock-btn'),
@@ -2648,11 +2652,14 @@
     dom.hpText.textContent = `${Math.ceil(game.player.hp)} / ${game.player.maxHp}`;
     dom.levelText.textContent = cnNum(1) + '重';
     dom.hpFill.style.width = '100%';
+    if (dom.shieldFill) dom.shieldFill.style.width = '0%';
+    if (dom.hpMeter) dom.hpMeter.classList.remove('has-shield');
     dom.xpFill.style.width = '0%';
     dom.bossWrap.classList.add('is-hidden');
     dom.interludeScreen.classList.add('is-hidden');
     dom.starterScreen.classList.add('is-hidden');
     dom.hud.classList.remove('low-hp');
+    closeRelicPopover();
     renderRelicBar(true);
     updateHud();
   }
@@ -2791,6 +2798,7 @@
     closeConfirmDialog(false);
     closeUnlockModal();
     clearEndDaoji();
+    closeRelicPopover();
     game.player = null;
     game.enemies = [];
     game.projectiles = [];
@@ -2827,6 +2835,7 @@
 
   function pauseGame() {
     if (game.state !== 'playing') return;
+    closeRelicPopover();
     game.state = 'paused';
     syncViewportMode();
     syncAudioUI();
@@ -2875,6 +2884,7 @@
 
   function endRun(victory) {
     if (game.state === 'over' || game.state === 'victory') return;
+    closeRelicPopover();
     if (victory) game.chapterCleared = CHAPTERS.length;
     else game.chapterCleared = Math.max(game.chapterCleared, game.chapterIndex);
     const daoGain = awardDao(victory);
@@ -3161,7 +3171,10 @@
     document.body.classList.toggle('is-portrait-battle', isPortraitBattle);
     document.body.classList.toggle('is-mobile-scroll', game.state === 'title' && isNarrowOrShort);
     document.body.classList.toggle('is-touch', isTouchMode);
-    if (!isPlaying) resetJoystick();
+    if (!isPlaying) {
+      resetJoystick();
+      closeRelicPopover();
+    }
   }
 
   let confirmState = null;
@@ -3235,6 +3248,7 @@
 
   function enterInterlude() {
     if (game.state !== 'playing') return;
+    closeRelicPopover();
     const p = game.player;
     game.pendingChapter = 0;
     game.pendingWin = 0;
@@ -3788,6 +3802,76 @@
     if (game.state === 'interlude') syncDaojiHeight(dom.daojiInterlude, dom.interludeGrid);
   });
 
+  let activeRelicId = null;
+  let relicPopoverPinned = false;
+
+  function syncRelicSlotExpanded() {
+    if (!dom.relicBar) return;
+    dom.relicBar.querySelectorAll('.relic-slot.filled[data-relic-id]').forEach((slot) => {
+      const open = !!activeRelicId && slot.dataset.relicId === activeRelicId;
+      slot.classList.toggle('is-open', open);
+      slot.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+  function positionRelicPopover(slotEl) {
+    if (!dom.relicPopover) return;
+    const hudRect = getHudRect();
+    const slotRect = slotEl && slotEl.getBoundingClientRect ? slotEl.getBoundingClientRect() : null;
+    const popW = dom.relicPopover.offsetWidth || 240;
+    const popH = dom.relicPopover.offsetHeight || 92;
+    const pad = 10;
+    if (!slotRect || (slotRect.width === 0 && slotRect.height === 0) || hudRect.width <= 0) {
+      dom.relicPopover.style.left = `${pad}px`;
+      dom.relicPopover.style.top = '16%';
+      return;
+    }
+    const maxLeft = Math.max(pad, hudRect.width - popW - pad);
+    const maxTop = Math.max(pad, hudRect.height - popH - pad);
+    const left = clamp(slotRect.left - hudRect.left, pad, maxLeft);
+    const belowTop = slotRect.bottom - hudRect.top + 8;
+    const aboveTop = slotRect.top - hudRect.top - popH - 8;
+    const top = (belowTop + popH <= hudRect.height - pad || aboveTop < pad)
+      ? clamp(belowTop, pad, maxTop)
+      : clamp(aboveTop, pad, maxTop);
+    dom.relicPopover.style.left = `${Math.round(left)}px`;
+    dom.relicPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  /** Show the floating ink detail card for a held relic without spawning the joystick. */
+  function openRelicPopover(id, slotEl = null, opts = {}) {
+    const r = id ? relicById(id) : null;
+    if (!r || !dom.relicPopover) return false;
+    activeRelicId = id;
+    if (opts.pinned !== undefined) relicPopoverPinned = !!opts.pinned;
+    dom.relicPopover.innerHTML = `
+      <div class="relic-popover-head">
+        <span class="relic-popover-glyph">${r.glyph}</span>
+        <div class="relic-popover-title"><b>${r.name}</b><small>${r.kind || '遗物'}</small></div>
+      </div>
+      <p class="relic-popover-desc">${r.desc}</p>
+    `;
+    dom.relicPopover.classList.remove('is-hidden');
+    dom.relicPopover.setAttribute('aria-hidden', 'false');
+    const anchor = slotEl || (dom.relicBar ? dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${id}"]`) : null);
+    positionRelicPopover(anchor);
+    syncRelicSlotExpanded();
+    return true;
+  }
+
+  /** Hide the relic detail popover and clear any pinned state. */
+  function closeRelicPopover() {
+    const wasOpen = !!(activeRelicId || relicPopoverPinned || (dom.relicPopover && !dom.relicPopover.classList.contains('is-hidden')));
+    activeRelicId = null;
+    relicPopoverPinned = false;
+    if (dom.relicPopover) {
+      dom.relicPopover.classList.add('is-hidden');
+      dom.relicPopover.setAttribute('aria-hidden', 'true');
+    }
+    syncRelicSlotExpanded();
+    return wasOpen;
+  }
+
   function renderRelicBar(force = false) {
     const p = game.player;
     const sig = p ? p.relics.join(',') : '';
@@ -3799,12 +3883,21 @@
       const id = p && p.relics[i];
       const r = id ? relicById(id) : null;
       if (r) {
-        slots.push(`<span class="relic-slot filled" title="${r.name} · ${stripTags(r.desc)}" aria-label="${r.name}">${r.glyph}</span>`);
+        slots.push(`<button type="button" class="relic-slot filled" data-relic-id="${r.id}" aria-label="${r.name}" aria-expanded="false">${r.glyph}</button>`);
       } else {
         slots.push('<span class="relic-slot" aria-hidden="true"></span>');
       }
     }
     dom.relicBar.innerHTML = slots.join('');
+    if (activeRelicId) {
+      if (!p || !p.relics || !p.relics.includes(activeRelicId)) {
+        closeRelicPopover();
+      } else {
+        const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
+        positionRelicPopover(anchor);
+        syncRelicSlotExpanded();
+      }
+    }
   }
 
   function confirmRestartFromPause() {
@@ -3927,7 +4020,7 @@
 
   function isInteractiveHudTarget(target) {
     if (!target || typeof target.closest !== 'function') return false;
-    return !!target.closest('button, a, input, select, textarea, #pause-btn, #mute-btn, #dash-chip, #art-chip, #relic-bar, .relic-slot, .skill-chip, .icon-btn, .overlay');
+    return !!target.closest('button, a, input, select, textarea, #pause-btn, #mute-btn, #dash-chip, #art-chip, #relic-bar, #relic-popover, .relic-slot, .relic-popover, .skill-chip, .icon-btn, .overlay');
   }
 
   function canSpawnJoystickAt(clientX, clientY) {
@@ -4125,6 +4218,20 @@
   /* ============================================================
      HUD
      ============================================================ */
+  function updateSkillChipHud(chipEl, cdFillEl, cdTextEl, cd, cdMax, precise = false) {
+    const ratio = cd > 0 && cdMax > 0 ? clamp(cd / cdMax, 0, 1) : 0;
+    if (cdFillEl) cdFillEl.style.height = (ratio * 100) + '%';
+    if (cdTextEl) {
+      cdTextEl.textContent = cd > 0
+        ? (precise ? cd.toFixed(1) : (cd < 1 ? cd.toFixed(1) : Math.ceil(cd))) + 's'
+        : '';
+    }
+    if (chipEl) {
+      chipEl.classList.toggle('cooling', cd > 0);
+      chipEl.classList.toggle('ready', cd <= 0);
+    }
+  }
+
   function updateHud() {
     const p = game.player;
     if (!p) return;
@@ -4134,20 +4241,27 @@
     dom.stageName.textContent = `${chapter.numeral} · ${chapter.name}`;
     dom.stageSub.textContent = (chapter.stages[game.stageIndex] || chapter.stages[0]).name;
     renderRelicBar();
-    dom.hpFill.style.width = clamp((p.hp / p.maxHp) * 100, 0, 100) + '%';
-    dom.hpText.textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.ceil(p.maxHp)}`;
+    const hpCur = Math.max(0, Math.ceil(p.hp));
+    const hpMax = Math.max(1, Math.ceil(p.maxHp));
+    const shieldCur = p.shield > 0 ? Math.ceil(p.shield) : 0;
+    const hasShield = shieldCur > 0;
+    const totalCap = hasShield ? Math.max(1, p.maxHp, p.hp + p.shield) : Math.max(1, p.maxHp);
+    const hpPct = clamp((p.hp / totalCap) * 100, 0, 100);
+    const shieldPct = hasShield ? clamp((p.shield / totalCap) * 100, 0, 100 - hpPct) : 0;
+    dom.hpFill.style.width = hpPct + '%';
+    if (dom.shieldFill) dom.shieldFill.style.width = shieldPct + '%';
+    if (dom.hpMeter) dom.hpMeter.classList.toggle('has-shield', hasShield);
+    if (hasShield) {
+      dom.hpText.innerHTML = `${hpCur} / ${hpMax}<span class="hp-shield-tag"> (+${shieldCur})</span>`;
+    } else {
+      dom.hpText.textContent = `${hpCur} / ${hpMax}`;
+    }
     dom.xpFill.style.width = clamp((game.xp / game.xpNext) * 100, 0, 100) + '%';
     dom.levelText.textContent = cnNum(game.level) + '重';
     dom.hud.classList.toggle('low-hp', p.hp / p.maxHp <= 0.28);
 
-    const artRatio = p.skillCd > 0 ? p.skillCd / p.skillMax : 0;
-    dom.artCdFill.style.height = artRatio * 100 + '%';
-    dom.artCdText.textContent = p.skillCd > 0 ? Math.ceil(p.skillCd) + 's' : '';
-    dom.artChip.classList.toggle('cooling', p.skillCd > 0);
-    dom.artChip.classList.toggle('ready', p.skillCd <= 0);
-
-    const dashRatio = p.dashCd > 0 ? p.dashCd / p.dashCdMax : 0;
-    dom.dashCdFill.style.height = dashRatio * 100 + '%';
+    updateSkillChipHud(dom.artChip, dom.artCdFill, dom.artCdText, p.skillCd, p.skillMax, false);
+    updateSkillChipHud(dom.dashChip, dom.dashCdFill, dom.dashCdText, p.dashCd, p.dashCdMax, true);
 
     if (game.boss && !game.boss.dead) {
       dom.bossWrap.classList.remove('is-hidden');
@@ -4321,6 +4435,7 @@
       showToast('诸法已尽 · 气血回复');
       return;
     }
+    closeRelicPopover();
     game.state = 'levelup';
     syncViewportMode();
     dom.luLevel.textContent = cnNum(game.level);
@@ -11025,6 +11140,51 @@
     });
   }
 
+  if (dom.relicBar) {
+    dom.relicBar.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      if (e.target && e.target.closest && e.target.closest('.relic-slot.filled')) {
+        e.stopPropagation();
+      }
+    });
+    dom.relicBar.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch' || relicPopoverPinned) return;
+      const slot = e.target && e.target.closest ? e.target.closest('.relic-slot.filled[data-relic-id]') : null;
+      if (slot) openRelicPopover(slot.dataset.relicId, slot, { pinned: false });
+    });
+    dom.relicBar.addEventListener('pointerleave', () => {
+      if (relicPopoverPinned) return;
+      if (document.activeElement && dom.relicBar.contains(document.activeElement)) return;
+      closeRelicPopover();
+    });
+    dom.relicBar.addEventListener('focusin', (e) => {
+      if (relicPopoverPinned) return;
+      const slot = e.target && e.target.closest ? e.target.closest('.relic-slot.filled[data-relic-id]') : null;
+      if (slot) openRelicPopover(slot.dataset.relicId, slot, { pinned: false });
+    });
+    dom.relicBar.addEventListener('focusout', (e) => {
+      if (relicPopoverPinned) return;
+      if (!e.relatedTarget || !dom.relicBar.contains(e.relatedTarget)) closeRelicPopover();
+    });
+    dom.relicBar.addEventListener('click', (e) => {
+      const slot = e.target && e.target.closest ? e.target.closest('.relic-slot.filled[data-relic-id]') : null;
+      if (!slot) return;
+      e.stopPropagation();
+      const id = slot.dataset.relicId;
+      if (relicPopoverPinned && activeRelicId === id) {
+        closeRelicPopover();
+        if (typeof slot.blur === 'function') slot.blur();
+      } else {
+        openRelicPopover(id, slot, { pinned: true });
+      }
+    });
+  }
+
+  if (dom.relicPopover) {
+    dom.relicPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+    dom.relicPopover.addEventListener('click', (e) => e.stopPropagation());
+  }
+
   if (dom.hud) {
     dom.hud.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') setTouchMode(true);
@@ -11072,12 +11232,28 @@
     coarsePointerMq.addEventListener('change', (e) => setTouchMode(e.matches));
   }
 
-  window.addEventListener('resize', syncViewportMode);
+  window.addEventListener('resize', () => {
+    syncViewportMode();
+    if (activeRelicId && dom.relicBar) {
+      const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
+      positionRelicPopover(anchor);
+    }
+  });
+
+  function handleOutsideRelicDismiss(e) {
+    if (!activeRelicId) return;
+    const t = e.target;
+    if (t && typeof t.closest === 'function' && t.closest('.relic-slot.filled, #relic-popover')) return;
+    closeRelicPopover();
+  }
 
   window.addEventListener('pointerdown', (e) => {
     if (e.pointerType === 'touch') setTouchMode(true);
+    handleOutsideRelicDismiss(e);
     AudioFX.init();
-  });
+  }, true);
+
+  window.addEventListener('click', handleOutsideRelicDismiss);
 
   BACKGROUND = makeBackground();
   buildWeather();
@@ -11131,6 +11307,10 @@
     trySkill,
     pauseGame,
     resumeGame,
+    updateHud,
+    renderRelicBar,
+    openRelicPopover,
+    closeRelicPopover,
     movementVector,
     joystick: () => ({ ...joystick }),
     setJoystick: setJoystickVector,

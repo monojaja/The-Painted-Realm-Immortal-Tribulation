@@ -19,6 +19,7 @@
     <!-- ================= 战斗 HUD ================= -->
     <div id="hud" class="hud is-hidden">
       <div id="touch-zone" class="touch-zone" aria-hidden="true"></div>
+      <div class="low-hp-rim" aria-hidden="true"></div>
       <header class="hud-top">
         <div class="hud-brand">
           <span class="mini-seal">墨</span>
@@ -47,12 +48,13 @@
       </div>
 
       <div id="relic-bar" class="relic-bar"></div>
+      <div id="relic-popover" class="relic-popover is-hidden" role="tooltip" aria-hidden="true"></div>
 
       <div class="hud-bottom">
         <div class="vitals">
           <div class="meter-row hp-row">
             <span class="meter-label">气血</span>
-            <div class="meter hp-meter"><i id="hp-fill"></i><span class="meter-shine"></span></div>
+            <div class="meter hp-meter"><i id="hp-fill"></i><i class="shield-fill" id="shield-fill"></i><span class="meter-shine"></span></div>
             <b class="meter-value" id="hp-text">100 / 100</b>
           </div>
           <div class="meter-row xp-row">
@@ -67,6 +69,7 @@
             <div class="chip-icon"><span>闪</span></div>
             <div class="chip-copy"><b>踏风</b><small><kbd>空格</kbd> 闪避</small></div>
             <i class="chip-cd" id="dash-cd-fill"></i>
+            <em id="dash-cd-text"></em>
           </div>
           <div class="skill-chip art-chip" id="art-chip" role="button" tabindex="0" aria-label="施放主动功法">
             <div class="chip-icon"><span id="art-glyph">剑</span></div>
