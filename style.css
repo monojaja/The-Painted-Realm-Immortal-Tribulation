@@ -628,7 +628,7 @@ body.is-playing .touch-zone {
 }
 .chip-copy small {
   color: var(--text-muted);
-  font-size: max(.7em, 10px);
+  font-size: max(.74em, 11px);
   letter-spacing: .06em;
   white-space: nowrap;
 }
@@ -1105,7 +1105,7 @@ body.is-playing .touch-zone {
   white-space: nowrap;
 }
 .choose-head .rule { flex: 1; height: 1px; background: linear-gradient(90deg, rgba(216, 176, 106, .32), rgba(216, 176, 106, .06)); }
-.choose-head small { color: var(--text-muted); font-size: clamp(10px, .66vw, 11px); letter-spacing: .08em; white-space: nowrap; }
+.choose-head small { color: var(--text-muted); font-size: clamp(11px, .72vw, 12px); letter-spacing: .08em; white-space: nowrap; }
 .choose-head small kbd { font-size: .95em; }
 
 .class-grid {
@@ -1268,7 +1268,7 @@ body.is-playing .touch-zone {
   padding-bottom: clamp(8px, .9vw, 13px);
   border-bottom: 1px solid rgba(232, 221, 195, .14);
   color: var(--text-muted);
-  font-size: clamp(10px, .68vw, 11px);
+  font-size: clamp(11px, .72vw, 12px);
   letter-spacing: .05em;
 }
 .class-traits b { color: rgba(216, 176, 106, .78); font-weight: 400; letter-spacing: .03em; }
@@ -1300,7 +1300,7 @@ body.is-playing .touch-zone {
 }
 .art-preview.frost::before { border-color: rgba(155, 200, 221, .25); color: rgba(155, 200, 221, .58); }
 .art-preview.thunder::before { border-color: rgba(183, 155, 233, .26); color: rgba(183, 155, 233, .6); }
-.art-preview small { color: var(--text-gold); font-size: clamp(10px, .6vw, 11px); letter-spacing: .16em; }
+.art-preview small { color: var(--text-gold); font-size: clamp(11px, .68vw, 11.5px); letter-spacing: .16em; }
 .art-preview b {
   color: rgba(241, 213, 155, .94);
   font-family: var(--font-kai);
@@ -1310,7 +1310,7 @@ body.is-playing .touch-zone {
 }
 .art-preview.frost b { color: rgba(196, 228, 240, .94); }
 .art-preview.thunder b { color: rgba(217, 200, 255, .94); }
-.art-preview span { color: var(--text-muted); font-size: clamp(10px, .64vw, 11px); letter-spacing: .04em; }
+.art-preview span { color: var(--text-muted); font-size: clamp(11px, .7vw, 12px); letter-spacing: .04em; }
 
 .pick-mark {
   position: absolute;
@@ -1343,7 +1343,7 @@ body.is-playing .touch-zone {
   align-items: center;
   gap: .7em 1.25em;
   color: var(--text-muted);
-  font-size: clamp(10px, .66vw, 11px);
+  font-size: clamp(11px, .72vw, 12px);
   letter-spacing: .06em;
 }
 .controls-hint > span { display: flex; align-items: center; gap: .4em; white-space: nowrap; }
@@ -2915,58 +2915,22 @@ body.is-playing .touch-zone {
 /* ============================================================
    Responsive & Dual-mode Viewport
    ============================================================ */
-body.is-mobile-scroll {
-  height: auto;
-  min-height: 100dvh;
-  justify-content: flex-start;
-  gap: 0;
-  padding: 0;
-  overflow-x: hidden;
-  overflow-y: auto;
-  -webkit-overflow-scrolling: touch;
-}
-body.is-mobile-scroll .game-frame {
-  width: 100%;
-  min-height: 100dvh;
-  height: auto;
-  aspect-ratio: auto;
-  border: 0;
-  box-shadow: none;
-  overflow: visible;
-}
-body.is-mobile-scroll .game-frame::after { display: none; }
-body.is-mobile-scroll .start-screen {
-  position: relative;
-  min-height: 100dvh;
-  overflow: visible;
-}
-body.is-mobile-scroll .start-inner {
-  height: auto;
-  min-height: 100dvh;
-  padding: calc(18px + var(--safe-top)) calc(16px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(16px + var(--safe-left));
-}
-body.is-mobile-scroll .overlay:not(.start-screen) {
-  position: fixed;
-  inset: 0;
-  overflow-y: auto;
-  padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
-}
-
 @media (max-width: 900px), (max-height: 610px) {
-  html, body {
+  html:not(.is-playing),
+  body:not(.is-playing) {
     height: auto;
     min-height: 100dvh;
     overflow-x: hidden;
     overflow-y: auto;
     -webkit-overflow-scrolling: touch;
   }
-  body {
+  body:not(.is-playing) {
     justify-content: flex-start;
     gap: 0;
     padding: 0;
   }
   .page-foot { display: none; }
-  .game-frame {
+  body:not(.is-playing) .game-frame {
     width: 100%;
     min-height: 100dvh;
     height: auto;
@@ -2975,18 +2939,18 @@ body.is-mobile-scroll .overlay:not(.start-screen) {
     box-shadow: none;
     overflow: visible;
   }
-  .game-frame::after { display: none; }
-  .start-screen {
+  body:not(.is-playing) .game-frame::after { display: none; }
+  body:not(.is-playing) .start-screen {
     position: relative;
     min-height: 100dvh;
     overflow: visible;
   }
-  .start-inner {
+  body:not(.is-playing) .start-inner {
     height: auto;
     min-height: 100dvh;
     padding: calc(18px + var(--safe-top)) calc(16px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(16px + var(--safe-left));
   }
-  .overlay:not(.start-screen) {
+  body:not(.is-playing) .overlay:not(.start-screen) {
     position: fixed;
     inset: 0;
     overflow-y: auto;
@@ -3081,7 +3045,9 @@ body.is-mobile-scroll .overlay:not(.start-screen) {
     grid-template-columns: 1fr;
     gap: .65em;
   }
-  .upgrade-card { min-height: 0; }
+  .upgrade-card,
+  .levelup-body .upgrade-grid.four .upgrade-card,
+  .interlude-body.has-daoji .interlude-grid.four .upgrade-card { min-height: 0; }
 }
 
 @media (max-width: 760px) {

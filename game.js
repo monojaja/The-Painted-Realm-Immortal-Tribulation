@@ -1850,7 +1850,8 @@
 
   function syncAudioUI() {
     const muted = !!AudioFX.muted;
-    const volume = clamp(Math.round(Number(AudioFX.volume) ?? 100), 0, 100);
+    const rawVol = Number(AudioFX.volume);
+    const volume = clamp(Math.round(Number.isFinite(rawVol) ? rawVol : 100), 0, 100);
     game.muted = muted;
     if (dom.muteBtn) {
       dom.muteBtn.classList.toggle('muted', muted);
@@ -3224,8 +3225,6 @@
     return true;
   }
 
-  const showConfirm = openConfirmDialog;
-
   function performResetSave() {
     try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* ignore */ }
     meta = defaultMeta();
@@ -3900,30 +3899,35 @@
     }
   }
 
-  function confirmRestartFromPause() {
+  function confirmLeaveFromPause(title, message, confirmText, onConfirm) {
     if (game.state !== 'paused') return;
     openConfirmDialog({
       eyebrow: '静心抉择',
-      title: '重开此局',
-      message: '确定放弃当前进度并重开此局？本局尚未结算的修为与机缘将不予保留。',
-      confirmText: '确定重开',
+      title,
+      message,
+      confirmText,
       cancelText: '留在静心',
       danger: true,
-      onConfirm: () => restartRun()
+      onConfirm
     });
   }
 
+  function confirmRestartFromPause() {
+    confirmLeaveFromPause(
+      '重开此局',
+      '确定放弃当前进度并重开此局？本局尚未结算的修为与机缘将不予保留。',
+      '确定重开',
+      () => restartRun()
+    );
+  }
+
   function confirmGoHomeFromPause() {
-    if (game.state !== 'paused') return;
-    openConfirmDialog({
-      eyebrow: '静心抉择',
-      title: '重返山门',
-      message: '确定放弃当前对局并返回山门？本局尚未结算的修为与机缘将不予保留。',
-      confirmText: '重返山门',
-      cancelText: '留在静心',
-      danger: true,
-      onConfirm: () => goHome()
-    });
+    confirmLeaveFromPause(
+      '重返山门',
+      '确定放弃当前对局并返回山门？本局尚未结算的修为与机缘将不予保留。',
+      '重返山门',
+      () => goHome()
+    );
   }
 
   function restartRun() {
@@ -4139,7 +4143,8 @@
         closeConfirmDialog(false);
       } else if (code === 'Enter' || code === 'NumpadEnter') {
         e.preventDefault();
-        closeConfirmDialog(true);
+        const cancelFocused = dom.confirmCancelBtn && document.activeElement === dom.confirmCancelBtn;
+        closeConfirmDialog(!cancelFocused);
       }
       return;
     }
@@ -11096,24 +11101,34 @@
   }
   function bindSkillTrigger(el, handler) {
     if (!el) return;
-    let lastPointerAt = 0;
+    let suppressClick = false;
+    let suppressTimer = 0;
+    const scheduleClearSuppress = () => {
+      clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(() => { suppressClick = false; }, 80);
+    };
     el.addEventListener('pointerdown', (e) => {
       if (e.pointerType === 'touch') setTouchMode(true);
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
-      lastPointerAt = Date.now();
+      clearTimeout(suppressTimer);
+      suppressClick = true;
       el.classList.add('is-pressed');
       handler();
     });
-    const clearPress = () => el.classList.remove('is-pressed');
-    el.addEventListener('pointerup', clearPress);
-    el.addEventListener('pointercancel', clearPress);
-    el.addEventListener('pointerleave', clearPress);
+    const endPress = () => {
+      el.classList.remove('is-pressed');
+      if (suppressClick) scheduleClearSuppress();
+    };
+    el.addEventListener('pointerup', endPress);
+    el.addEventListener('pointercancel', endPress);
+    el.addEventListener('pointerleave', () => el.classList.remove('is-pressed'));
     el.addEventListener('click', (e) => {
       e.stopPropagation();
-      if (Date.now() - lastPointerAt < 350) {
-        lastPointerAt = 0;
+      if (suppressClick) {
+        clearTimeout(suppressTimer);
+        suppressClick = false;
         return;
       }
       handler();
@@ -11121,6 +11136,7 @@
     el.addEventListener('keydown', (e) => {
       if (e.code === 'Enter' || e.code === 'Space') {
         e.preventDefault();
+        e.stopPropagation();
         handler();
       }
     });
@@ -11290,7 +11306,6 @@
     toggleEndDaoji,
     setFramePaused: (value) => { framePaused = !!value; },
     openConfirmDialog,
-    showConfirm,
     closeConfirmDialog,
     isConfirmOpen,
     openUnlockModal,
@@ -11305,8 +11320,6 @@
     isTouchMode: () => isTouchMode,
     tryDash,
     trySkill,
-    pauseGame,
-    resumeGame,
     updateHud,
     renderRelicBar,
     openRelicPopover,
