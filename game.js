@@ -235,7 +235,15 @@
     interludeCopy: $('interlude-copy'),
     interludeHint: $('interlude-hint'),
     starterScreen: $('starter-screen'),
-    starterGrid: $('starter-grid')
+    starterGrid: $('starter-grid'),
+    confirmScreen: $('confirm-screen'),
+    confirmModal: $('confirm-modal'),
+    confirmEyebrow: $('confirm-eyebrow'),
+    confirmTitle: $('confirm-title'),
+    confirmMessage: $('confirm-message'),
+    confirmOkBtn: $('confirm-ok-btn'),
+    confirmOkText: $('confirm-ok-text'),
+    confirmCancelBtn: $('confirm-cancel-btn')
   };
   const ctx = dom.canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -2542,6 +2550,7 @@
 
   function showStarterSelect() {
     game.state = 'starter';
+    syncViewportMode();
     game.starterRelic = null;
     dom.start.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
@@ -2564,6 +2573,7 @@
 
   function beginRun(starterId) {
     resetRun(game.cls);
+    syncViewportMode();
     game.starterRelic = starterId || null;
     dom.start.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
@@ -2642,6 +2652,7 @@
   }
 
   function goHome() {
+    closeConfirmDialog(false);
     game.player = null;
     game.enemies = [];
     game.projectiles = [];
@@ -2663,6 +2674,7 @@
     game.pendingChapter = 0;
     game.interlude = null;
     game.state = 'title';
+    syncViewportMode();
     dom.hud.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
@@ -2695,6 +2707,7 @@
     else game.chapterCleared = Math.max(game.chapterCleared, game.chapterIndex);
     const daoGain = awardDao(victory);
     game.state = victory ? 'victory' : 'over';
+    syncViewportMode();
     dom.hud.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
@@ -2802,13 +2815,79 @@
     });
   }
 
-  function resetSave() {
-    if (!window.confirm('确定清除道行与解锁进度？')) return;
+  const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
+  function syncViewportMode() {
+    const isNarrowOrShort = mobileViewportMq ? mobileViewportMq.matches : (window.innerWidth <= 900 || window.innerHeight <= 610);
+    document.body.classList.toggle('is-mobile-scroll', game.state === 'title' && isNarrowOrShort);
+  }
+
+  let confirmState = null;
+
+  function isConfirmOpen() {
+    return !!(dom.confirmScreen && !dom.confirmScreen.classList.contains('is-hidden'));
+  }
+
+  /**
+   * Open the reusable ink-styled confirmation dialog.
+   * Supports OK/Cancel buttons, backdrop click, Enter confirm, and ESC cancel.
+   */
+  function openConfirmDialog(opts = {}) {
+    if (!dom.confirmScreen) {
+      if (typeof opts.onConfirm === 'function') opts.onConfirm();
+      return;
+    }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const danger = !!opts.danger;
+    if (dom.confirmEyebrow) dom.confirmEyebrow.textContent = opts.eyebrow || '慎重抉择';
+    if (dom.confirmTitle) dom.confirmTitle.textContent = opts.title || '确 认';
+    if (dom.confirmMessage) dom.confirmMessage.textContent = opts.message || '';
+    if (dom.confirmOkText) dom.confirmOkText.textContent = opts.confirmText || '确认';
+    if (dom.confirmCancelBtn) dom.confirmCancelBtn.textContent = opts.cancelText || '取消';
+    if (dom.confirmModal) dom.confirmModal.classList.toggle('is-danger', danger);
+    if (dom.confirmOkBtn) dom.confirmOkBtn.classList.toggle('is-danger', danger);
+    confirmState = {
+      onConfirm: typeof opts.onConfirm === 'function' ? opts.onConfirm : null,
+      onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
+      opener
+    };
+    dom.confirmScreen.classList.remove('is-hidden');
+    const focusTarget = danger ? dom.confirmCancelBtn : dom.confirmOkBtn;
+    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+  }
+
+  function closeConfirmDialog(confirmed = false) {
+    if (!isConfirmOpen()) return false;
+    const state = confirmState;
+    confirmState = null;
+    dom.confirmScreen.classList.add('is-hidden');
+    if (state && state.opener && typeof state.opener.focus === 'function' && document.contains(state.opener)) {
+      state.opener.focus();
+    }
+    if (confirmed && state && state.onConfirm) state.onConfirm();
+    else if (!confirmed && state && state.onCancel) state.onCancel();
+    return true;
+  }
+
+  const showConfirm = openConfirmDialog;
+
+  function performResetSave() {
     try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* ignore */ }
     meta = defaultMeta();
     saveMeta();
     renderMetaUI();
     setMetaMsg('存档已清除');
+  }
+
+  function resetSave() {
+    openConfirmDialog({
+      eyebrow: '山门清档',
+      title: '清除道行',
+      message: '确定清除所有道行与传家宝、劫数解锁进度？此举不可挽回。',
+      confirmText: '确定清档',
+      cancelText: '再想想',
+      danger: true,
+      onConfirm: performResetSave
+    });
   }
 
   function enterInterlude() {
@@ -3434,6 +3513,17 @@
     keys.add(code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
     if (e.repeat) return;
+
+    if (isConfirmOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeConfirmDialog(false);
+      } else if (code === 'Enter' || code === 'NumpadEnter') {
+        e.preventDefault();
+        closeConfirmDialog(true);
+      }
+      return;
+    }
 
     if (game.state === 'title') {
       if (code === 'Digit1' || code === 'Numpad1') selectClass('sword');
@@ -10332,6 +10422,14 @@
   $('home-btn').addEventListener('click', goHome);
   if (dom.rerollBtn) dom.rerollBtn.addEventListener('click', rerollChoices);
   if (dom.resetSave) dom.resetSave.addEventListener('click', resetSave);
+  if (dom.confirmOkBtn) dom.confirmOkBtn.addEventListener('click', () => closeConfirmDialog(true));
+  if (dom.confirmCancelBtn) dom.confirmCancelBtn.addEventListener('click', () => closeConfirmDialog(false));
+  if (dom.confirmScreen) {
+    dom.confirmScreen.addEventListener('click', (e) => {
+      if (e.target === dom.confirmScreen) closeConfirmDialog(false);
+    });
+  }
+  window.addEventListener('resize', syncViewportMode);
 
   window.addEventListener('pointerdown', () => AudioFX.init(), { once: true });
 
@@ -10340,6 +10438,7 @@
   selectClass('sword');
   renderMetaUI();
   game.state = 'title';
+  syncViewportMode();
 
   const missingRenderers = rendererCoverage().missing;
   if (missingRenderers.length) {
@@ -10356,6 +10455,11 @@
     arena: ARENA,
     keys,
     setFramePaused: (value) => { framePaused = !!value; },
+    openConfirmDialog,
+    showConfirm,
+    closeConfirmDialog,
+    isConfirmOpen,
+    syncViewportMode,
     tryDash,
     relics: RELICS,
     upgrades: UPGRADES,
