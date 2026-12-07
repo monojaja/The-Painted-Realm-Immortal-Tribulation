@@ -23,8 +23,8 @@
         { t: 104, name: '第五境 · 墨山巅' }
       ],
       bossTime: 120, bossType: 'boss', bossName: '墨山君',
-      bossHp: 3200, bossHpPerLevel: 58, bossDamage: 22,
-      hpScale: 1, dmgScale: 1, xpScale: 1.7,
+      bossHp: 3670, bossHpPerLevel: 58, bossDamage: 22,
+      hpScale: 1, dmgScale: 1, xpScale: 1.55,
       eliteTideAt: 88,
       pool: [
         { type: 'inkling', w: 55, from: 0 },
@@ -44,8 +44,8 @@
         { t: 108, name: '第五境 · 无相殿' }
       ],
       bossTime: 135, bossType: 'boss2', bossName: '无相僧',
-      bossHp: 6000, bossHpPerLevel: 72, bossDamage: 26,
-      hpScale: 1, dmgScale: 1.12, xpScale: 0.5,
+      bossHp: 3950, bossHpPerLevel: 72, bossDamage: 26,
+      hpScale: 1, dmgScale: 1.12, xpScale: 0.44,
       eliteTideAt: 100,
       pool: [
         { type: 'monk', w: 50, from: 0 },
@@ -66,8 +66,8 @@
         { t: 120, name: '第五境 · 万剑台' }
       ],
       bossTime: 150, bossType: 'boss4', bossName: '残剑仙',
-      bossHp: 9000, bossHpPerLevel: 84, bossDamage: 28,
-      hpScale: 1.17, dmgScale: 1.25, xpScale: 0.42,
+      bossHp: 8750, bossHpPerLevel: 84, bossDamage: 28,
+      hpScale: 1.17, dmgScale: 1.25, xpScale: 0.34,
       eliteTideAt: 110,
       pool: [
         { type: 'swordSpirit', w: 34, from: 0 },
@@ -88,8 +88,8 @@
         { t: 132, name: '第五境 · 霞顶' }
       ],
       bossTime: 165, bossType: 'boss5', bossName: '丹霞老祖',
-      bossHp: 13000, bossHpPerLevel: 96, bossDamage: 31,
-      hpScale: 1.38, dmgScale: 1.4, xpScale: 0.48,
+      bossHp: 17600, bossHpPerLevel: 96, bossDamage: 31,
+      hpScale: 1.38, dmgScale: 1.4, xpScale: 0.36,
       eliteTideAt: 120,
       pool: [
         { type: 'danPuppet', w: 34, from: 0 },
@@ -110,8 +110,8 @@
         { t: 144, name: '第五境 · 轮回台' }
       ],
       bossTime: 180, bossType: 'boss3', bossName: '天劫化身',
-      bossHp: 18000, bossHpPerLevel: 108, bossDamage: 34,
-      hpScale: 1.62, dmgScale: 1.58, xpScale: 0.44,
+      bossHp: 29350, bossHpPerLevel: 108, bossDamage: 34,
+      hpScale: 1.62, dmgScale: 1.58, xpScale: 0.32,
       eliteTideAt: 130,
       pool: [
         { type: 'lantern', w: 36, from: 0 },
@@ -276,7 +276,9 @@
       eliteSpeed: 0.94,
       eliteDamage: 1.25,
       eliteXp: 2.4,
-      contactDamageMult: 0.51
+      contactDamageMult: 0.51,
+      // 普通妖物远程弹幕的伤害系数；首领弹幕走招式表，不受此系数影响。
+      rangedDamageMult: 0.6
     },
     boss: {
       levelHpMultTier1: 0,
@@ -1534,7 +1536,7 @@
   const STARTER_RELICS = ['turtleArmor', 'snowBoots', 'soulBanner'];
 
   const DIFFICULTIES = {
-    tier1: { id: 'tier1', name: '一劫', hp: 1, dmg: 1, dao: 1, desc: '原本的墨境' },
+    tier1: { id: 'tier1', name: '一劫', hp: 1, dmg: 0.85, dao: 1, desc: '标准墨境 · 伤害 -15%' },
     tier2: { id: 'tier2', name: '二劫', hp: 1.2, dmg: 1.2, dao: 1.5, desc: '妖物气血与伤害 +20%' },
     tier3: { id: 'tier3', name: '三劫', hp: 1.45, dmg: 1.45, dao: 2.2, desc: '妖物气血与伤害 +45%' }
   };
@@ -4243,6 +4245,9 @@
     }
     if (base.split) {
       for (let i = 0; i < base.split; i++) {
+        // 分裂派生同样受场上的妖物上限约束，避免死亡瞬间突破 cap。
+        const alive = game.enemies.filter((o) => !o.dead).length;
+        if (alive >= BALANCE.spawn.enemyCap) break;
         const a = (i / base.split) * TAU + rand(0, 0.6);
         spawnEnemy('wisp', e.x + Math.cos(a) * 14, e.y + Math.sin(a) * 12, {});
       }
@@ -5165,7 +5170,7 @@
       for (let i = 0; i < n; i++) {
         const x = rand(ARENA.l + 44, ARENA.r - 44);
         const y = rand(ARENA.t + 34, ARENA.b - 24);
-        game.hazards.push({ x, y, r: 30, delay: 1.1, maxDelay: 1.1, damage: dmg, life: 1.2, color: '#c9a06a', kind: 'rock' });
+        game.hazards.push({ x, y, r: 30, delay: 1.1, maxDelay: 1.1, damage: dmg, life: 1.2, color: '#c9a06a', kind: 'rock', env: true });
         addEffect('target', { x, y, r: 30, color: '#c9a06a', life: 1.1 });
       }
     } else if (chapter.env === 'buddha') {
@@ -5175,7 +5180,7 @@
         spots.push({ x: rand(ARENA.l + 44, ARENA.r - 44), y: rand(ARENA.t + 34, ARENA.b - 24) });
       }
       for (const s of spots) {
-        game.hazards.push({ x: s.x, y: s.y, r: 44, delay: 1.2, maxDelay: 1.2, damage: dmg, life: 1.4, color: '#f1d59b', kind: 'buddha' });
+        game.hazards.push({ x: s.x, y: s.y, r: 44, delay: 1.2, maxDelay: 1.2, damage: dmg, life: 1.4, color: '#f1d59b', kind: 'buddha', env: true });
         addEffect('target', { x: s.x, y: s.y, r: 44, color: '#f1d59b', life: 1.2 });
       }
     } else if (chapter.env === 'swords') {
@@ -5187,7 +5192,7 @@
         const t = (i - (n - 1) / 2) * 38;
         const x = clamp(x0 + Math.cos(angle) * t, ARENA.l + 22, ARENA.r - 22);
         const y = clamp(y0 + Math.sin(angle) * t, ARENA.t + 22, ARENA.b - 18);
-        game.hazards.push({ x, y, r: 21, delay: 0.85 + i * 0.05, maxDelay: 0.85 + i * 0.05, damage: dmg, life: 1.2, color: '#bfe6f2', kind: 'sword' });
+        game.hazards.push({ x, y, r: 21, delay: 0.85 + i * 0.05, maxDelay: 0.85 + i * 0.05, damage: dmg, life: 1.2, color: '#bfe6f2', kind: 'sword', env: true });
       }
       addEffect('line', { x1: x0 - Math.cos(angle) * 90, y1: y0 - Math.sin(angle) * 90, x2: x0 + Math.cos(angle) * 90, y2: y0 + Math.sin(angle) * 90, color: '#bfe6f2', life: 0.8 });
     } else if (chapter.env === 'fire') {
@@ -5195,14 +5200,14 @@
       for (let i = 0; i < n; i++) {
         const x = rand(ARENA.l + 50, ARENA.r - 50);
         const y = rand(ARENA.t + 40, ARENA.b - 30);
-        game.hazards.push({ x, y, r: 34, delay: 1.0, maxDelay: 1.0, damage: dmg, life: 1.2, color: '#e38b58', field: 3, kind: 'fire' });
+        game.hazards.push({ x, y, r: 34, delay: 1.0, maxDelay: 1.0, damage: dmg, life: 1.2, color: '#e38b58', field: 3, kind: 'fire', env: true });
         addEffect('target', { x, y, r: 34, color: '#e38b58', life: 1.0 });
       }
     } else if (chapter.env === 'miasma') {
       game.fields.push({
         type: 'miasma', x: p.x + rand(-40, 40), y: p.y + rand(-30, 30),
         r: 54 + stage * 4, life: 6, maxLife: 6, damage: dmg, tick: 0.6,
-        color: '#9ad6c0', vx: rand(-13, 13), vy: rand(-9, 9)
+        color: '#9ad6c0', vx: rand(-13, 13), vy: rand(-9, 9), env: true
       });
     }
     const name = ENV_NAMES[chapter.env];
@@ -5469,7 +5474,7 @@
         game.enemyBullets.push({
           type: 'monk', x: e.x + Math.cos(a) * 18, y: e.y + Math.sin(a) * 16,
           vx: Math.cos(a) * 54, vy: Math.sin(a) * 54,
-          r: 4, damage: e.damage * 0.5, life: 5, trail: [], angle: a
+          r: 4, damage: e.damage * 0.5 * BALANCE.enemy.rangedDamageMult, life: 5, trail: [], angle: a
         });
       }
       addEffect('ring', { x: e.x, y: e.y, r0: 8, r1: 28, color: '#f1d59b', life: 0.3, width: 1.5 });
@@ -5542,7 +5547,7 @@
                 type: red ? 'fire' : (e.type === 'scroll' ? 'scroll' : 'paper'), x: e.x, y: e.y,
                 vx: Math.cos(a) * spd,
                 vy: Math.sin(a) * spd,
-                r: 3.5, damage: e.damage * (shots > 1 ? 0.75 : 1), life: 4, trail: [], angle: a
+                r: 3.5, damage: e.damage * (shots > 1 ? 0.75 : 1) * BALANCE.enemy.rangedDamageMult, life: 4, trail: [], angle: a
               });
             }
             addEffect('muzzle', { x: e.x, y: e.y, color: red ? '#ffb08a' : (e.type === 'scroll' ? '#f1d59b' : '#d8c9a8'), life: 0.2, angle: baseA });
@@ -7127,7 +7132,9 @@
           for (const e of game.enemies) {
             if (e.dead) continue;
             if (dist(e.x, e.y, f.x, f.y) < f.r + e.r) {
-              damageEnemy(e, f.damage, { color: f.color, dot: true, knock: 0 });
+              // 场地持续伤害不触发「命中时」圆满（雷暴 / 爆炸 / 霜爆等）：
+              // 否则雷池 / 雷暴场的每次跳伤都会再掷雷暴，形成指数级自激循环。
+              damageEnemy(e, f.damage, { color: f.color, dot: true, noCapstone: true, knock: 0 });
               if (!e.boss) {
                 e.slowT = Math.max(e.slowT, 0.8);
                 e.slowFactor = Math.min(e.slowFactor || 1, 0.55);
@@ -7139,7 +7146,7 @@
           const target = randomEnemyIn(f.x, f.y, f.r);
           if (target) {
             drawLightning(target.x, target.y, CLASS_DATA.thunder.light, true, 1.8, 0.18);
-            damageEnemy(target, f.damage, { color: CLASS_DATA.thunder.light, knock: 3 });
+            damageEnemy(target, f.damage, { color: CLASS_DATA.thunder.light, dot: true, noCapstone: true, knock: 3 });
           } else {
             const x = f.x + rand(-f.r * 0.7, f.r * 0.7);
             const y = f.y + rand(-f.r * 0.4, f.r * 0.4);
@@ -7147,12 +7154,16 @@
           }
         } else if (f.type === 'fire') {
           f.tick = 0.55;
-          if (p && dist(f.x, f.y, p.x, p.y) < f.r + p.r) hurtPlayer(f.damage, f.x, f.y);
+          if (p && dist(f.x, f.y, p.x, p.y) < f.r + p.r) {
+            hurtPlayer(f.damage, f.x, f.y);
+            if (f.env) p.lastEnvHitAt = game.time;
+          }
           if (Math.random() < 0.5) spawnParticles(f.x + rand(-f.r, f.r) * 0.7, f.y + rand(-f.r, f.r) * 0.5, '#e38b58', 1, 12, 1.4, 0.5, { drag: 2, gravity: -14, glow: true });
         } else if (f.type === 'miasma') {
           f.tick = 0.6;
           if (p && dist(f.x, f.y, p.x, p.y) < f.r + p.r) {
             hurtPlayer(f.damage, f.x, f.y);
+            if (f.env) p.lastEnvHitAt = game.time;
             p.envSlowT = Math.max(p.envSlowT || 0, 0.9);
           }
           if (Math.random() < 0.45) spawnParticles(f.x + rand(-f.r, f.r) * 0.7, f.y + rand(-f.r, f.r) * 0.5, '#9ad6c0', 1, 8, 1.2, 0.7, { drag: 1.6, gravity: -6, glow: true });
@@ -7176,14 +7187,20 @@
             const len = Math.hypot(h.x2 - h.x1, h.y2 - h.y1);
             addEffect('ring', { x: mx, y: my, r0: 4, r1: len * 0.5, color: h.color, life: 0.35, width: 2 });
             spawnParticles(mx, my, h.color, 20, 95, 3, 0.6, { drag: 2.2 });
-            if (hit) hurtPlayer(h.damage, mx, my);
+            if (hit) {
+              hurtPlayer(h.damage, mx, my);
+              if (h.env && p) p.lastEnvHitAt = game.time;
+            }
             screenShake(4);
           } else {
             explodeAt(h.x, h.y, h.r, h.damage, h.color, { shake: 5 });
             spawnParticles(h.x, h.y, h.kind === 'rock' ? '#6a5440' : '#2a0f0b', 26, 110, 4, 0.7, { drag: 2.6 });
-            if (dist(h.x, h.y, p.x, p.y) < h.r + p.r) hurtPlayer(h.damage, h.x, h.y);
+            if (dist(h.x, h.y, p.x, p.y) < h.r + p.r) {
+              hurtPlayer(h.damage, h.x, h.y);
+              if (h.env && p) p.lastEnvHitAt = game.time;
+            }
             if (h.field) {
-              game.fields.push({ type: 'fire', x: h.x, y: h.y, r: h.r * 0.9, life: h.field, maxLife: h.field, damage: 6, tick: 0.5, color: '#e38b58' });
+              game.fields.push({ type: 'fire', x: h.x, y: h.y, r: h.r * 0.9, life: h.field, maxLife: h.field, damage: 6, tick: 0.5, color: '#e38b58', env: !!h.env });
             }
             if (h.rubble) spawnRubble(h.x, h.y, h.rubble);
           }
