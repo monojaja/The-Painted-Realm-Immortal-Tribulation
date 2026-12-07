@@ -297,6 +297,14 @@
               <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
               <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
             </div>
+            <div class="pause-audio" aria-label="音频设置">
+              <div class="pause-volume-row">
+                <label class="pause-volume-label" for="volume-slider">主音量</label>
+                <input id="volume-slider" class="volume-slider" type="range" min="0" max="100" value="100" aria-label="主音量">
+                <b id="volume-value" class="volume-value">100%</b>
+              </div>
+              <button id="pause-mute-btn" class="ghost-button tiny pause-mute-btn" type="button" aria-pressed="false">音效：开</button>
+            </div>
             <div class="pause-tip"><kbd>ESC</kbd> 继续</div>
           </div>
           <aside class="daoji" id="daoji-pause" aria-label="道基"></aside>
@@ -324,6 +332,10 @@
           <span>道行</span><b id="end-dao">+0</b>
           <em id="end-unlock"></em>
         </div>
+        <div class="end-daoji-toggle">
+          <button id="end-daoji-btn" class="ghost-button tiny end-daoji-btn" type="button" aria-expanded="false" aria-controls="daoji-end">查看本局道基</button>
+        </div>
+        <aside class="daoji end-daoji is-hidden" id="daoji-end" aria-label="本局道基"></aside>
         <div class="end-actions">
           <button id="again-btn" class="ink-button" type="button"><span>再入墨境</span><i>→</i></button>
           <button id="home-btn" class="ghost-button" type="button">重返山门</button>

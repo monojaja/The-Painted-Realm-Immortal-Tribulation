@@ -11,6 +11,8 @@
   const TAU = Math.PI * 2;
   const ARENA = { l: 30, r: 610, t: 88, b: 306 };
   const SAVE_KEY = 'ink-rogue-save-v1';
+  const AUDIO_PREF_KEY = 'ink_rogue_audio_v1';
+  const AUDIO_BASE_GAIN = 0.22;
   const CHAPTERS = [
     {
       key: 'yaoshan', name: '妖山', numeral: '第一章', theme: 'moshan', env: 'rocks',
@@ -184,7 +186,13 @@
     pause: $('pause-screen'),
     daojiLevelup: $('daoji-levelup'),
     daojiPause: $('daoji-pause'),
+    daojiEnd: $('daoji-end'),
     end: $('end-screen'),
+    endModal: $('end-screen') ? $('end-screen').querySelector('.end-modal') : null,
+    endDaojiBtn: $('end-daoji-btn'),
+    pauseMuteBtn: $('pause-mute-btn'),
+    volumeSlider: $('volume-slider'),
+    volumeValue: $('volume-value'),
     classGrid: $('class-grid'),
     chosenName: $('chosen-name'),
     startBtn: $('start-btn'),
@@ -1708,21 +1716,67 @@
   /* ============================================================
      AUDIO
      ============================================================ */
+  function loadAudioPrefs() {
+    try {
+      const raw = localStorage.getItem(AUDIO_PREF_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const vol = Number.isFinite(Number(parsed.volume)) ? clamp(Math.round(Number(parsed.volume)), 0, 100) : 100;
+        return { volume: vol, muted: !!parsed.muted };
+      }
+    } catch (err) { /* 本地存储不可用时静默降级 */ }
+    return { volume: 100, muted: false };
+  }
+
+  function saveAudioPrefs() {
+    try {
+      localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({
+        volume: AudioFX.volume,
+        muted: AudioFX.muted
+      }));
+    } catch (err) { /* ignore */ }
+  }
+
+  const initialAudioPrefs = loadAudioPrefs();
   const AudioFX = {
     ctx: null,
     master: null,
-    muted: false,
+    muted: initialAudioPrefs.muted,
+    volume: initialAudioPrefs.volume,
+    applyGain() {
+      if (!this.master) return;
+      const target = this.muted ? 0 : AUDIO_BASE_GAIN * (this.volume / 100);
+      if (this.ctx && typeof this.master.gain.setValueAtTime === 'function') {
+        this.master.gain.setValueAtTime(target, this.ctx.currentTime);
+      } else {
+        this.master.gain.value = target;
+      }
+    },
     init() {
       if (this.ctx) return;
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.22;
+      this.applyGain();
       this.master.connect(this.ctx.destination);
     },
+    setVolume(pct) {
+      const num = Number(pct);
+      this.volume = Number.isFinite(num) ? clamp(Math.round(num), 0, 100) : 100;
+      this.applyGain();
+      saveAudioPrefs();
+      return this.volume;
+    },
+    setMuted(muted) {
+      this.muted = !!muted;
+      game.muted = this.muted;
+      this.applyGain();
+      saveAudioPrefs();
+      return this.muted;
+    },
     tone(freq, dur, type = 'sine', vol = 0.08, slideTo = null) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.volume <= 0) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -1738,7 +1792,7 @@
       osc.stop(t + dur + 0.03);
     },
     noise(dur = 0.12, vol = 0.05, filterFreq = 900) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.volume <= 0) return;
       const t = this.ctx.currentTime;
       const len = Math.floor(this.ctx.sampleRate * dur);
       const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -1783,6 +1837,41 @@
       this.tone(220, 0.07, 'triangle', 0.014, 160);
     }
   };
+  game.muted = AudioFX.muted;
+
+  function syncAudioUI() {
+    const muted = !!AudioFX.muted;
+    const volume = clamp(Math.round(Number(AudioFX.volume) ?? 100), 0, 100);
+    game.muted = muted;
+    if (dom.muteBtn) {
+      dom.muteBtn.classList.toggle('muted', muted);
+      dom.muteBtn.textContent = muted ? '静' : '音';
+      dom.muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    if (dom.pauseMuteBtn) {
+      dom.pauseMuteBtn.classList.toggle('is-muted', muted);
+      dom.pauseMuteBtn.textContent = muted ? '已静音' : '音效：开';
+      dom.pauseMuteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    if (dom.volumeSlider) {
+      dom.volumeSlider.value = String(volume);
+      dom.volumeSlider.style.setProperty('--vol-pct', `${volume}%`);
+    }
+    if (dom.volumeValue) {
+      dom.volumeValue.textContent = `${volume}%`;
+    }
+  }
+
+  function toggleMute(forceMuted) {
+    const nextMuted = typeof forceMuted === 'boolean' ? forceMuted : !AudioFX.muted;
+    AudioFX.setMuted(nextMuted);
+    syncAudioUI();
+    if (!AudioFX.muted && AudioFX.volume > 0) {
+      AudioFX.init();
+      if (AudioFX.ctx && AudioFX.ctx.state === 'suspended') AudioFX.ctx.resume();
+      AudioFX.tone(660, 0.08, 'sine', 0.025);
+    }
+  }
 
   /* ============================================================
      BACKGROUND
@@ -2585,12 +2674,14 @@
 
   function showStarterSelect() {
     closeUnlockModal();
+    clearEndDaoji();
     game.state = 'starter';
     syncViewportMode();
     game.starterRelic = null;
     dom.start.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.add('is-hidden');
     dom.interludeScreen.classList.add('is-hidden');
     dom.starterGrid.innerHTML = STARTER_RELICS.map((id, i) => relicCardHtml(relicById(id), i)).join('');
@@ -2609,12 +2700,14 @@
 
   function beginRun(starterId) {
     closeUnlockModal();
+    clearEndDaoji();
     resetRun(game.cls);
     syncViewportMode();
     game.starterRelic = starterId || null;
     dom.start.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.add('is-hidden');
     dom.end.classList.remove('victory');
     dom.interludeScreen.classList.add('is-hidden');
@@ -2691,6 +2784,7 @@
   function goHome() {
     closeConfirmDialog(false);
     closeUnlockModal();
+    clearEndDaoji();
     game.player = null;
     game.enemies = [];
     game.projectiles = [];
@@ -2716,6 +2810,7 @@
     dom.hud.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.add('is-hidden');
     dom.interludeScreen.classList.add('is-hidden');
     dom.starterScreen.classList.add('is-hidden');
@@ -2727,6 +2822,7 @@
   function pauseGame() {
     if (game.state !== 'playing') return;
     game.state = 'paused';
+    syncAudioUI();
     renderDaojiPanel(dom.daojiPause, game.player);
     dom.pause.classList.remove('is-hidden');
   }
@@ -2739,6 +2835,36 @@
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
   }
 
+  function setEndDaojiExpanded(expanded) {
+    const open = !!expanded && !!game.player;
+    if (dom.daojiEnd) {
+      if (open) {
+        if (!dom.daojiEnd.innerHTML) {
+          renderDaojiPanel(dom.daojiEnd, game.player, { fold: false });
+        }
+        dom.daojiEnd.classList.remove('is-hidden');
+      } else {
+        dom.daojiEnd.classList.add('is-hidden');
+      }
+    }
+    if (dom.endModal) dom.endModal.classList.toggle('has-daoji', open);
+    if (dom.endDaojiBtn) {
+      dom.endDaojiBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      dom.endDaojiBtn.textContent = open ? '收起本局道基' : '查看本局道基';
+    }
+  }
+
+  function clearEndDaoji() {
+    setEndDaojiExpanded(false);
+    if (dom.daojiEnd) dom.daojiEnd.innerHTML = '';
+  }
+
+  function toggleEndDaoji() {
+    if (!dom.daojiEnd) return;
+    const isOpen = !dom.daojiEnd.classList.contains('is-hidden');
+    setEndDaojiExpanded(!isOpen);
+  }
+
   function endRun(victory) {
     if (game.state === 'over' || game.state === 'victory') return;
     if (victory) game.chapterCleared = CHAPTERS.length;
@@ -2746,6 +2872,8 @@
     const daoGain = awardDao(victory);
     game.state = victory ? 'victory' : 'over';
     syncViewportMode();
+    clearEndDaoji();
+    if (dom.endDaojiBtn) dom.endDaojiBtn.classList.toggle('is-hidden', !game.player);
     dom.hud.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
@@ -3652,7 +3780,34 @@
     dom.relicBar.innerHTML = slots.join('');
   }
 
+  function confirmRestartFromPause() {
+    if (game.state !== 'paused') return;
+    openConfirmDialog({
+      eyebrow: '静心抉择',
+      title: '重开此局',
+      message: '确定放弃当前进度并重开此局？本局尚未结算的修为与机缘将不予保留。',
+      confirmText: '确定重开',
+      cancelText: '留在静心',
+      danger: true,
+      onConfirm: () => restartRun()
+    });
+  }
+
+  function confirmGoHomeFromPause() {
+    if (game.state !== 'paused') return;
+    openConfirmDialog({
+      eyebrow: '静心抉择',
+      title: '重返山门',
+      message: '确定放弃当前对局并返回山门？本局尚未结算的修为与机缘将不予保留。',
+      confirmText: '重返山门',
+      cancelText: '留在静心',
+      danger: true,
+      onConfirm: () => goHome()
+    });
+  }
+
   function restartRun() {
+    clearEndDaoji();
     dom.end.classList.add('is-hidden');
     startRun();
   }
@@ -3800,7 +3955,7 @@
     }
     if (game.state === 'paused') {
       if (code === 'Escape') resumeGame();
-      if (code === 'KeyR') restartRun();
+      if (code === 'KeyR') { e.preventDefault(); confirmRestartFromPause(); }
       return;
     }
     if (game.state === 'over' || game.state === 'victory') {
@@ -10638,21 +10793,22 @@
   dom.classGrid.querySelectorAll('.class-card').forEach((card) => {
     card.addEventListener('click', () => selectClass(card.dataset.class));
   });
-  dom.muteBtn.addEventListener('click', () => {
-    game.muted = !game.muted;
-    AudioFX.muted = game.muted;
-    dom.muteBtn.classList.toggle('muted', game.muted);
-    dom.muteBtn.textContent = game.muted ? '静' : '音';
-    if (!game.muted) {
-      AudioFX.init();
-      AudioFX.tone(660, 0.08, 'sine', 0.025);
-    }
-  });
+  if (dom.muteBtn) dom.muteBtn.addEventListener('click', () => toggleMute());
+  if (dom.pauseMuteBtn) dom.pauseMuteBtn.addEventListener('click', () => toggleMute());
+  if (dom.volumeSlider) {
+    const onVolumeChange = (e) => {
+      AudioFX.setVolume(e.target.value);
+      syncAudioUI();
+    };
+    dom.volumeSlider.addEventListener('input', onVolumeChange);
+    dom.volumeSlider.addEventListener('change', onVolumeChange);
+  }
   $('resume-btn').addEventListener('click', resumeGame);
-  $('restart-pause-btn').addEventListener('click', restartRun);
-  $('home-pause-btn').addEventListener('click', goHome);
+  $('restart-pause-btn').addEventListener('click', confirmRestartFromPause);
+  $('home-pause-btn').addEventListener('click', confirmGoHomeFromPause);
   $('again-btn').addEventListener('click', restartRun);
   $('home-btn').addEventListener('click', goHome);
+  if (dom.endDaojiBtn) dom.endDaojiBtn.addEventListener('click', toggleEndDaoji);
   if (dom.rerollBtn) dom.rerollBtn.addEventListener('click', rerollChoices);
   bindModalTabs(dom.levelupTabs, dom.levelupBody, () => syncDaojiHeight(dom.daojiLevelup, dom.upgradeGrid));
   bindModalTabs(dom.interludeTabs, dom.interludeBody, () => syncDaojiHeight(dom.daojiInterlude, dom.interludeGrid));
@@ -10680,6 +10836,7 @@
   buildWeather();
   selectClass('sword');
   renderMetaUI();
+  syncAudioUI();
   game.state = 'title';
   syncViewportMode();
 
@@ -10698,6 +10855,16 @@
     balance: BALANCE,
     arena: ARENA,
     keys,
+    AudioFX,
+    toggleMute,
+    syncAudioUI,
+    pauseGame,
+    resumeGame,
+    endRun,
+    restartRun,
+    goHome,
+    performResetSave,
+    toggleEndDaoji,
     setFramePaused: (value) => { framePaused = !!value; },
     openConfirmDialog,
     showConfirm,
