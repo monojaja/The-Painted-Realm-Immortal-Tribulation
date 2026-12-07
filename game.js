@@ -5627,13 +5627,15 @@
       y: p.y - 1 + Math.sin(angle) * 9,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      r: opts.big ? 3 : 2,
+      r: opts.big ? 3 : (opts.capstone ? 2.4 : 2),
       life: opts.life || 1.25,
       maxLife: opts.life || 1.25,
       damage: swordDamage, crit: damage.crit,
       hitsLeft: opts.pierce ?? (1 + p.pierce + (p.capPhaseSword ? 2 : 0)),
       hitIds: new Set(),
-      color: d.color, trail: [], angle
+      // 三连发的后续飞剑用更亮的描边，和常规弹道区分开。
+      color: opts.capstone ? d.light : d.color, trail: [], angle,
+      capstone: !!opts.capstone
     });
     addEffect('muzzle', { x: p.x + Math.cos(angle) * 7, y: p.y + Math.sin(angle) * 7, color: d.light, life: 0.18, angle });
   }
@@ -5688,8 +5690,8 @@
     p.attackCount++;
     p.facing = target.x < p.x ? -1 : 1;
     const baseAngle = Math.atan2(target.y - p.y, target.x - p.x);
-    const fire = (t, angle) => {
-      if (p.cls === 'sword') fireSword(t, angle == null ? {} : { angle });
+    const fire = (t, angle, opts) => {
+      if (p.cls === 'sword') fireSword(t, { ...(angle == null ? {} : { angle }), ...opts });
       else if (p.cls === 'talisman') fireTalisman(t);
       else thunderStrike(t);
     };
@@ -5698,8 +5700,22 @@
       fire(target, baseAngle + (i % 2 ? 1 : -1) * (0.1 + i * 0.04));
     }
     if (p.capTripleShot && p.attackCount % 3 === 0) {
-      fire(target, baseAngle - 0.12);
-      fire(target, baseAngle + 0.12);
+      // 三连发：同一目标连射两柄后续飞剑。
+      // 双锋前两层已经让每次出手呈窄扇形，若三连发仍同时射出、角度只差 ±0.12，
+      // 两道剑会夹在既有弹道之间（间距约 0.02 弧度）而几乎看不见。
+      // 改为按 0.08 秒间隔依次射出，并把剑身调亮，触发才真正可辨认。
+      addEffect('ring', { x: p.x, y: p.y, r0: 5, r1: 24, color: CLASS_DATA.sword.light, life: 0.26, width: 1.2 });
+      for (let i = 1; i <= 2; i++) {
+        game.tasks.push({
+          t: i * 0.08,
+          fn: () => {
+            if (game.player !== p) return;
+            const next = target && !target.dead ? target : attackTarget();
+            if (!next) return;
+            fire(next, Math.atan2(next.y - p.y, next.x - p.x) + (i === 1 ? -0.12 : 0.12), { capstone: true });
+          }
+        });
+      }
     }
     if (p.capDoubleStrike && p.attackCount % 6 === 0) fire(target);
     if (p.capSwordRain && p.attackCount % 5 === 0) {
