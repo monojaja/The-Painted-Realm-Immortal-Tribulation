@@ -11,6 +11,8 @@
   const TAU = Math.PI * 2;
   const ARENA = { l: 30, r: 610, t: 88, b: 306 };
   const SAVE_KEY = 'ink-rogue-save-v1';
+  const AUDIO_PREF_KEY = 'ink_rogue_audio_v1';
+  const AUDIO_BASE_GAIN = 0.22;
   const CHAPTERS = [
     {
       key: 'yaoshan', name: '妖山', numeral: '第一章', theme: 'moshan', env: 'rocks',
@@ -179,10 +181,18 @@
     hud: $('hud'),
     start: $('start-screen'),
     levelup: $('levelup-screen'),
+    levelupBody: $('levelup-body'),
+    levelupTabs: $('levelup-tabs'),
     pause: $('pause-screen'),
     daojiLevelup: $('daoji-levelup'),
     daojiPause: $('daoji-pause'),
+    daojiEnd: $('daoji-end'),
     end: $('end-screen'),
+    endModal: $('end-screen') ? $('end-screen').querySelector('.end-modal') : null,
+    endDaojiBtn: $('end-daoji-btn'),
+    pauseMuteBtn: $('pause-mute-btn'),
+    volumeSlider: $('volume-slider'),
+    volumeValue: $('volume-value'),
     classGrid: $('class-grid'),
     chosenName: $('chosen-name'),
     startBtn: $('start-btn'),
@@ -190,6 +200,8 @@
     stageName: $('stage-name'),
     kills: $('kill-count'),
     hpFill: $('hp-fill'),
+    hpMeter: $('hp-fill') ? $('hp-fill').parentElement : null,
+    shieldFill: $('shield-fill'),
     hpText: $('hp-text'),
     xpFill: $('xp-fill'),
     levelText: $('level-text'),
@@ -200,6 +212,7 @@
     artCdText: $('art-cd-text'),
     dashChip: $('dash-chip'),
     dashCdFill: $('dash-cd-fill'),
+    dashCdText: $('dash-cd-text'),
     bossWrap: $('boss-wrap'),
     bossFill: $('boss-fill'),
     bossPct: $('boss-pct'),
@@ -221,21 +234,44 @@
     endDao: $('end-dao'),
     endUnlock: $('end-unlock'),
     muteBtn: $('mute-btn'),
+    pauseBtn: $('pause-btn'),
+    touchZone: $('touch-zone'),
+    joystick: $('joystick'),
+    joystickBase: $('joystick-base'),
+    joystickStick: $('joystick-stick'),
     stageSub: $('stage-sub'),
     relicBar: $('relic-bar'),
+    relicPopover: $('relic-popover'),
     daoValue: $('dao-value'),
     diffRow: $('diff-row'),
-    unlockRow: $('unlock-row'),
+    openUnlockBtn: $('open-unlock-btn'),
+    unlockBadge: $('unlock-badge'),
     metaMsg: $('meta-msg'),
     resetSave: $('reset-save'),
+    unlockScreen: $('unlock-screen'),
+    unlockCloseBtn: $('unlock-close-btn'),
+    unlockDaoValue: $('unlock-dao-value'),
+    unlockMsg: $('unlock-msg'),
+    unlockGrid: $('unlock-grid'),
+    unlockPreview: $('unlock-preview'),
     interludeScreen: $('interlude-screen'),
+    interludeTabs: $('interlude-tabs'),
     interludeBody: $('interlude-body'),
     interludeGrid: $('interlude-grid'),
     daojiInterlude: $('daoji-interlude'),
     interludeCopy: $('interlude-copy'),
     interludeHint: $('interlude-hint'),
     starterScreen: $('starter-screen'),
-    starterGrid: $('starter-grid')
+    starterGrid: $('starter-grid'),
+    starterBackBtn: $('starter-back-btn'),
+    confirmScreen: $('confirm-screen'),
+    confirmModal: $('confirm-modal'),
+    confirmEyebrow: $('confirm-eyebrow'),
+    confirmTitle: $('confirm-title'),
+    confirmMessage: $('confirm-message'),
+    confirmOkBtn: $('confirm-ok-btn'),
+    confirmOkText: $('confirm-ok-text'),
+    confirmCancelBtn: $('confirm-cancel-btn')
   };
   const ctx = dom.canvas.getContext('2d');
   ctx.imageSmoothingEnabled = false;
@@ -1541,9 +1577,33 @@
     tier3: { id: 'tier3', name: '三劫', hp: 1.45, dmg: 1.45, dao: 2.2, desc: '妖物气血与伤害 +45%' }
   };
   const UNLOCKS = {
-    starter: { id: 'starter', name: '传家宝', cost: 25, desc: '开局可从三件传家宝中择一带入。' },
-    tier2: { id: 'tier2', name: '二劫', cost: 45, desc: '解锁二劫难度，需先通关一次。' },
-    tier3: { id: 'tier3', name: '三劫', cost: 90, desc: '解锁三劫难度，需先通关二劫。' }
+    starter: {
+      id: 'starter',
+      name: '传家宝',
+      tag: '山门秘藏',
+      cost: 25,
+      prereq: '无前置条件',
+      desc: '开局可从三件传家宝中择一带入。',
+      detail: '解锁后每次踏入墨境前，可从三件祖师遗物中择一带入开局。'
+    },
+    tier2: {
+      id: 'tier2',
+      name: '二劫',
+      tag: '劫数试炼',
+      cost: 45,
+      prereq: '需先通关一劫（五章道成）',
+      desc: '解锁二劫难度，需先通关一次。',
+      detail: '妖物气血与伤害 +20%，结算道行收益提升至 1.5 倍。'
+    },
+    tier3: {
+      id: 'tier3',
+      name: '三劫',
+      tag: '劫数试炼',
+      cost: 90,
+      prereq: '需先通关二劫（五章道成）',
+      desc: '解锁三劫难度，需先通关二劫。',
+      detail: '妖物气血与伤害 +45%，结算道行收益提升至 2.2 倍。'
+    }
   };
 
   function defaultMeta() {
@@ -1665,21 +1725,67 @@
   /* ============================================================
      AUDIO
      ============================================================ */
+  function loadAudioPrefs() {
+    try {
+      const raw = localStorage.getItem(AUDIO_PREF_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        const vol = Number.isFinite(Number(parsed.volume)) ? clamp(Math.round(Number(parsed.volume)), 0, 100) : 100;
+        return { volume: vol, muted: !!parsed.muted };
+      }
+    } catch (err) { /* 本地存储不可用时静默降级 */ }
+    return { volume: 100, muted: false };
+  }
+
+  function saveAudioPrefs() {
+    try {
+      localStorage.setItem(AUDIO_PREF_KEY, JSON.stringify({
+        volume: AudioFX.volume,
+        muted: AudioFX.muted
+      }));
+    } catch (err) { /* ignore */ }
+  }
+
+  const initialAudioPrefs = loadAudioPrefs();
   const AudioFX = {
     ctx: null,
     master: null,
-    muted: false,
+    muted: initialAudioPrefs.muted,
+    volume: initialAudioPrefs.volume,
+    applyGain() {
+      if (!this.master) return;
+      const target = this.muted ? 0 : AUDIO_BASE_GAIN * (this.volume / 100);
+      if (this.ctx && typeof this.master.gain.setValueAtTime === 'function') {
+        this.master.gain.setValueAtTime(target, this.ctx.currentTime);
+      } else {
+        this.master.gain.value = target;
+      }
+    },
     init() {
       if (this.ctx) return;
       const AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;
       this.ctx = new AC();
       this.master = this.ctx.createGain();
-      this.master.gain.value = 0.22;
+      this.applyGain();
       this.master.connect(this.ctx.destination);
     },
+    setVolume(pct) {
+      const num = Number(pct);
+      this.volume = Number.isFinite(num) ? clamp(Math.round(num), 0, 100) : 100;
+      this.applyGain();
+      saveAudioPrefs();
+      return this.volume;
+    },
+    setMuted(muted) {
+      this.muted = !!muted;
+      game.muted = this.muted;
+      this.applyGain();
+      saveAudioPrefs();
+      return this.muted;
+    },
     tone(freq, dur, type = 'sine', vol = 0.08, slideTo = null) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.volume <= 0) return;
       const t = this.ctx.currentTime;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
@@ -1695,7 +1801,7 @@
       osc.stop(t + dur + 0.03);
     },
     noise(dur = 0.12, vol = 0.05, filterFreq = 900) {
-      if (!this.ctx || this.muted) return;
+      if (!this.ctx || this.muted || this.volume <= 0) return;
       const t = this.ctx.currentTime;
       const len = Math.floor(this.ctx.sampleRate * dur);
       const buffer = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
@@ -1740,6 +1846,42 @@
       this.tone(220, 0.07, 'triangle', 0.014, 160);
     }
   };
+  game.muted = AudioFX.muted;
+
+  function syncAudioUI() {
+    const muted = !!AudioFX.muted;
+    const rawVol = Number(AudioFX.volume);
+    const volume = clamp(Math.round(Number.isFinite(rawVol) ? rawVol : 100), 0, 100);
+    game.muted = muted;
+    if (dom.muteBtn) {
+      dom.muteBtn.classList.toggle('muted', muted);
+      dom.muteBtn.textContent = muted ? '静' : '音';
+      dom.muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    if (dom.pauseMuteBtn) {
+      dom.pauseMuteBtn.classList.toggle('is-muted', muted);
+      dom.pauseMuteBtn.textContent = muted ? '已静音' : '音效：开';
+      dom.pauseMuteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    if (dom.volumeSlider) {
+      dom.volumeSlider.value = String(volume);
+      dom.volumeSlider.style.setProperty('--vol-pct', `${volume}%`);
+    }
+    if (dom.volumeValue) {
+      dom.volumeValue.textContent = `${volume}%`;
+    }
+  }
+
+  function toggleMute(forceMuted) {
+    const nextMuted = typeof forceMuted === 'boolean' ? forceMuted : !AudioFX.muted;
+    AudioFX.setMuted(nextMuted);
+    syncAudioUI();
+    if (!AudioFX.muted && AudioFX.volume > 0) {
+      AudioFX.init();
+      if (AudioFX.ctx && AudioFX.ctx.state === 'suspended') AudioFX.ctx.resume();
+      AudioFX.tone(660, 0.08, 'sine', 0.025);
+    }
+  }
 
   /* ============================================================
      BACKGROUND
@@ -2511,11 +2653,14 @@
     dom.hpText.textContent = `${Math.ceil(game.player.hp)} / ${game.player.maxHp}`;
     dom.levelText.textContent = cnNum(1) + '重';
     dom.hpFill.style.width = '100%';
+    if (dom.shieldFill) dom.shieldFill.style.width = '0%';
+    if (dom.hpMeter) dom.hpMeter.classList.remove('has-shield');
     dom.xpFill.style.width = '0%';
     dom.bossWrap.classList.add('is-hidden');
     dom.interludeScreen.classList.add('is-hidden');
     dom.starterScreen.classList.add('is-hidden');
     dom.hud.classList.remove('low-hp');
+    closeRelicPopover();
     renderRelicBar(true);
     updateHud();
   }
@@ -2541,11 +2686,15 @@
   }
 
   function showStarterSelect() {
+    closeUnlockModal();
+    clearEndDaoji();
     game.state = 'starter';
+    syncViewportMode();
     game.starterRelic = null;
     dom.start.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.add('is-hidden');
     dom.interludeScreen.classList.add('is-hidden');
     dom.starterGrid.innerHTML = STARTER_RELICS.map((id, i) => relicCardHtml(relicById(id), i)).join('');
@@ -2563,11 +2712,15 @@
   }
 
   function beginRun(starterId) {
+    closeUnlockModal();
+    clearEndDaoji();
     resetRun(game.cls);
+    syncViewportMode();
     game.starterRelic = starterId || null;
     dom.start.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.add('is-hidden');
     dom.end.classList.remove('victory');
     dom.interludeScreen.classList.add('is-hidden');
@@ -2630,6 +2783,7 @@
     dom.stageSub.textContent = chapter.stages[0].name;
     dom.interludeScreen.classList.add('is-hidden');
     game.state = 'playing';
+    syncViewportMode();
     const stageParts = chapter.stages[0].name.split(' · ');
     showBanner(stageParts[1] || chapter.name, chapter.numeral);
     if (idx > 0) showToast(chapter.intro || `${chapter.name} · 妖气更盛`);
@@ -2642,6 +2796,10 @@
   }
 
   function goHome() {
+    closeConfirmDialog(false);
+    closeUnlockModal();
+    clearEndDaoji();
+    closeRelicPopover();
     game.player = null;
     game.enemies = [];
     game.projectiles = [];
@@ -2663,9 +2821,11 @@
     game.pendingChapter = 0;
     game.interlude = null;
     game.state = 'title';
+    syncViewportMode();
     dom.hud.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.add('is-hidden');
     dom.interludeScreen.classList.add('is-hidden');
     dom.starterScreen.classList.add('is-hidden');
@@ -2676,7 +2836,10 @@
 
   function pauseGame() {
     if (game.state !== 'playing') return;
+    closeRelicPopover();
     game.state = 'paused';
+    syncViewportMode();
+    syncAudioUI();
     renderDaojiPanel(dom.daojiPause, game.player);
     dom.pause.classList.remove('is-hidden');
   }
@@ -2684,17 +2847,52 @@
   function resumeGame() {
     if (game.state !== 'paused') return;
     game.state = 'playing';
+    syncViewportMode();
     dom.pause.classList.add('is-hidden');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
   }
 
+  function setEndDaojiExpanded(expanded) {
+    const open = !!expanded && !!game.player;
+    if (dom.daojiEnd) {
+      if (open) {
+        if (!dom.daojiEnd.innerHTML) {
+          renderDaojiPanel(dom.daojiEnd, game.player, { fold: false });
+        }
+        dom.daojiEnd.classList.remove('is-hidden');
+      } else {
+        dom.daojiEnd.classList.add('is-hidden');
+      }
+    }
+    if (dom.endModal) dom.endModal.classList.toggle('has-daoji', open);
+    if (dom.endDaojiBtn) {
+      dom.endDaojiBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      dom.endDaojiBtn.textContent = open ? '收起本局道基' : '查看本局道基';
+    }
+  }
+
+  function clearEndDaoji() {
+    setEndDaojiExpanded(false);
+    if (dom.daojiEnd) dom.daojiEnd.innerHTML = '';
+  }
+
+  function toggleEndDaoji() {
+    if (!dom.daojiEnd) return;
+    const isOpen = !dom.daojiEnd.classList.contains('is-hidden');
+    setEndDaojiExpanded(!isOpen);
+  }
+
   function endRun(victory) {
     if (game.state === 'over' || game.state === 'victory') return;
+    closeRelicPopover();
     if (victory) game.chapterCleared = CHAPTERS.length;
     else game.chapterCleared = Math.max(game.chapterCleared, game.chapterIndex);
     const daoGain = awardDao(victory);
     game.state = victory ? 'victory' : 'over';
+    syncViewportMode();
+    clearEndDaoji();
+    if (dom.endDaojiBtn) dom.endDaojiBtn.classList.toggle('is-hidden', !game.player);
     dom.hud.classList.add('is-hidden');
     dom.levelup.classList.add('is-hidden');
     dom.pause.classList.add('is-hidden');
@@ -2739,34 +2937,77 @@
     return dao;
   }
 
+  /**
+   * Compute prerequisite, affordability, and display state for one meta unlock.
+   */
+  function getUnlockStatus(id) {
+    const def = UNLOCKS[id];
+    if (!def) return null;
+    const unlocked = !!meta.unlocks[id];
+    const prereqMet = id === 'tier2'
+      ? meta.victories >= 1
+      : id === 'tier3'
+        ? meta.tier2Victories >= 1
+        : true;
+    const affordable = !unlocked && prereqMet && meta.dao >= def.cost;
+    const state = unlocked
+      ? 'unlocked'
+      : !prereqMet
+        ? 'locked'
+        : affordable
+          ? 'affordable'
+          : 'insufficient';
+    const stateLabel = state === 'unlocked'
+      ? '已解锁'
+      : state === 'locked'
+        ? '未达成前置'
+        : state === 'affordable'
+          ? '可解锁'
+          : '道行不足';
+    return { def, unlocked, prereqMet, affordable, state, stateLabel };
+  }
+
+  function affordableUnlocks() {
+    return Object.keys(UNLOCKS)
+      .map(getUnlockStatus)
+      .filter((s) => s && s.affordable);
+  }
+
   function nextUnlockHint() {
-    const names = [];
-    if (!meta.unlocks.starter && meta.dao >= UNLOCKS.starter.cost) names.push('传家宝');
-    if (!meta.unlocks.tier2 && meta.victories > 0 && meta.dao >= UNLOCKS.tier2.cost) names.push('二劫');
-    if (!meta.unlocks.tier3 && meta.tier2Victories > 0 && meta.dao >= UNLOCKS.tier3.cost) names.push('三劫');
+    const names = affordableUnlocks().map((s) => s.def.name);
     return names.length ? `可解锁 · ${names.join(' / ')}` : '';
   }
 
   function setMetaMsg(text) {
-    if (!dom.metaMsg) return;
-    dom.metaMsg.textContent = text;
+    if (dom.metaMsg) dom.metaMsg.textContent = text;
+    if (dom.unlockMsg) dom.unlockMsg.textContent = text;
     clearTimeout(metaMsgTimer);
-    metaMsgTimer = setTimeout(() => { dom.metaMsg.textContent = ''; }, 2400);
+    metaMsgTimer = setTimeout(() => {
+      if (dom.metaMsg) dom.metaMsg.textContent = '';
+      if (dom.unlockMsg) dom.unlockMsg.textContent = '';
+    }, 2400);
   }
 
   function buyUnlock(id) {
-    const def = UNLOCKS[id];
-    if (!def || meta.unlocks[id]) return;
-    if (id === 'tier2' && meta.victories < 1) { setMetaMsg('需先通关一次'); return; }
-    if (id === 'tier3' && meta.tier2Victories < 1) { setMetaMsg('需先通关二劫'); return; }
-    if (meta.dao < def.cost) { setMetaMsg('道行不足'); return; }
-    meta.dao -= def.cost;
+    const status = getUnlockStatus(id);
+    if (!status || status.unlocked) return false;
+    if (!status.prereqMet) {
+      setMetaMsg(id === 'tier2' ? '需先通关一次' : '需先通关二劫');
+      return false;
+    }
+    if (!status.affordable) {
+      setMetaMsg('道行不足');
+      return false;
+    }
+    meta.dao -= status.def.cost;
     meta.unlocks[id] = true;
     if (id === 'tier2') meta.difficulty = 'tier2';
     if (id === 'tier3') meta.difficulty = 'tier3';
     saveMeta();
     renderMetaUI();
-    setMetaMsg(`已解锁 · ${def.name}`);
+    setMetaMsg(`已解锁 · ${status.def.name}`);
+    AudioFX.level();
+    return true;
   }
 
   function selectDifficulty(id) {
@@ -2778,32 +3019,213 @@
     renderMetaUI();
   }
 
+  function unlockCardHtml(status) {
+    const d = status.def;
+    const footText = status.state === 'affordable'
+      ? '点击消耗道行解锁'
+      : status.state === 'unlocked'
+        ? '已纳入山门传承'
+        : status.state === 'locked'
+          ? '未达成前置条件'
+          : `还差 ${Math.max(0, d.cost - meta.dao)} 道行`;
+    return `<button class="unlock-card is-${status.state}" data-unlock="${d.id}" data-state="${status.state}" type="button" ${status.unlocked ? 'disabled' : ''} aria-disabled="${status.state !== 'affordable'}">
+      <div class="unlock-card-top">
+        <span class="unlock-tag">${d.tag}</span>
+        <span class="unlock-status is-${status.state}">${status.stateLabel}</span>
+      </div>
+      <div class="unlock-card-head">
+        <h3>${d.name}</h3>
+        <span class="unlock-cost"><em>道行</em><b>${d.cost}</b></span>
+      </div>
+      <p class="unlock-desc">${d.detail || d.desc}</p>
+      <div class="unlock-prereq ${status.prereqMet ? 'is-met' : 'is-unmet'}">
+        <span>前置</span><b>${d.prereq}</b>
+      </div>
+      <div class="unlock-card-foot">
+        <span>${footText}</span>
+        ${status.state === 'affordable' ? '<i>开启 →</i>' : ''}
+      </div>
+    </button>`;
+  }
+
+  function starterPreviewHtml() {
+    const unlocked = !!meta.unlocks.starter;
+    const items = STARTER_RELICS.map((id) => relicById(id)).filter(Boolean).map((r) => `
+      <div class="unlock-relic-item" data-relic="${r.id}">
+        <span class="unlock-relic-glyph">${r.glyph}</span>
+        <div class="unlock-relic-body">
+          <div class="unlock-relic-title"><b>${r.name}</b><small>${r.kind}</small></div>
+          <p>${r.desc}</p>
+        </div>
+      </div>
+    `).join('');
+    return `<div class="unlock-preview-head">
+        <span>传家宝一览</span>
+        <small>${unlocked ? '已解锁 · 开局三选一' : '解锁「传家宝」后可于开局择一带入'}</small>
+      </div>
+      <div class="unlock-relic-list">${items}</div>`;
+  }
+
+  /**
+   * Render all meta unlocks and starter relic previews inside #unlock-screen.
+   */
+  function renderUnlockModal() {
+    if (dom.unlockDaoValue) dom.unlockDaoValue.textContent = String(meta.dao);
+    if (dom.unlockGrid) {
+      const cards = Object.keys(UNLOCKS)
+        .map(getUnlockStatus)
+        .filter(Boolean)
+        .map(unlockCardHtml)
+        .join('');
+      dom.unlockGrid.innerHTML = cards;
+      dom.unlockGrid.querySelectorAll('.unlock-card').forEach((btn) => {
+        btn.addEventListener('click', () => buyUnlock(btn.dataset.unlock));
+      });
+    }
+    if (dom.unlockPreview) {
+      dom.unlockPreview.classList.toggle('is-unlocked', !!meta.unlocks.starter);
+      dom.unlockPreview.innerHTML = starterPreviewHtml();
+    }
+  }
+
   function renderMetaUI() {
     if (!dom.daoValue) return;
     dom.daoValue.textContent = String(meta.dao);
-    const diffButtons = Object.values(DIFFICULTIES).map((d) => {
-      const unlocked = d.id === 'tier1' || (d.id === 'tier2' ? meta.unlocks.tier2 : meta.unlocks.tier3);
-      const active = meta.difficulty === d.id;
-      return `<button class="diff-btn${active ? ' active' : ''}" data-diff="${d.id}" type="button" ${unlocked ? '' : 'disabled'} title="${d.desc}">${d.name}</button>`;
-    }).join('');
-    dom.diffRow.innerHTML = diffButtons;
-    dom.diffRow.querySelectorAll('.diff-btn').forEach((btn) => {
-      btn.addEventListener('click', () => selectDifficulty(btn.dataset.diff));
-    });
-    const unlockButtons = Object.values(UNLOCKS).filter((u) => !meta.unlocks[u.id]).map((u) => {
-      const locked = (u.id === 'tier2' && meta.victories < 1) || (u.id === 'tier3' && meta.tier2Victories < 1);
-      const afford = meta.dao >= u.cost && !locked;
-      const note = locked ? (u.id === 'tier2' ? ' · 需通关' : ' · 需通关二劫') : '';
-      return `<button class="unlock-btn" data-unlock="${u.id}" type="button" ${afford ? '' : 'disabled'} title="${u.desc}">${u.name} · ${u.cost}${note}</button>`;
-    }).join('');
-    dom.unlockRow.innerHTML = unlockButtons;
-    dom.unlockRow.querySelectorAll('.unlock-btn').forEach((btn) => {
-      btn.addEventListener('click', () => buyUnlock(btn.dataset.unlock));
-    });
+    if (dom.diffRow) {
+      const diffButtons = Object.values(DIFFICULTIES).map((d) => {
+        const unlocked = d.id === 'tier1' || (d.id === 'tier2' ? meta.unlocks.tier2 : meta.unlocks.tier3);
+        const active = meta.difficulty === d.id;
+        const lockNote = d.id === 'tier2'
+          ? (meta.victories < 1 ? '（需先通关一劫后解锁）' : '（可于藏宝解锁开启）')
+          : d.id === 'tier3'
+            ? (meta.tier2Victories < 1 ? '（需先通关二劫后解锁）' : '（可于藏宝解锁开启）')
+            : '';
+        const title = unlocked ? d.desc : `${d.desc}${lockNote}`;
+        return `<button class="diff-btn${active ? ' active' : ''}${unlocked ? '' : ' is-locked'}" data-diff="${d.id}" type="button" ${unlocked ? '' : 'disabled'} title="${title}">${d.name}${unlocked ? '' : '<span class="diff-lock" aria-hidden="true">锁</span>'}</button>`;
+      }).join('');
+      dom.diffRow.innerHTML = diffButtons;
+      dom.diffRow.querySelectorAll('.diff-btn').forEach((btn) => {
+        btn.addEventListener('click', () => selectDifficulty(btn.dataset.diff));
+      });
+    }
+    const ready = affordableUnlocks();
+    const hint = nextUnlockHint();
+    if (dom.openUnlockBtn) {
+      dom.openUnlockBtn.classList.toggle('has-unlock', ready.length > 0);
+      dom.openUnlockBtn.title = hint || '查看传家宝与劫数解锁进度';
+    }
+    if (dom.unlockBadge) {
+      dom.unlockBadge.classList.toggle('is-hidden', ready.length === 0);
+      dom.unlockBadge.textContent = ready.length > 0 ? String(ready.length) : '';
+    }
+    renderUnlockModal();
   }
 
-  function resetSave() {
-    if (!window.confirm('确定清除道行与解锁进度？')) return;
+  let unlockOpener = null;
+
+  function isUnlockOpen() {
+    return !!(dom.unlockScreen && !dom.unlockScreen.classList.contains('is-hidden'));
+  }
+
+  /**
+   * Open the meta unlocks modal (#unlock-screen) and focus an actionable control.
+   */
+  function openUnlockModal() {
+    if (!dom.unlockScreen || game.state !== 'title') return;
+    unlockOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (dom.unlockMsg) dom.unlockMsg.textContent = '';
+    renderUnlockModal();
+    dom.unlockScreen.classList.remove('is-hidden');
+    const firstAffordable = dom.unlockGrid ? dom.unlockGrid.querySelector('.unlock-card.is-affordable') : null;
+    const focusTarget = firstAffordable || dom.unlockCloseBtn;
+    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+  }
+
+  function closeUnlockModal() {
+    if (!isUnlockOpen()) return false;
+    dom.unlockScreen.classList.add('is-hidden');
+    if (unlockOpener && typeof unlockOpener.focus === 'function' && document.contains(unlockOpener)) {
+      unlockOpener.focus();
+    }
+    unlockOpener = null;
+    return true;
+  }
+
+  const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
+  const coarsePointerMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
+  let isTouchMode = !!(coarsePointerMq && coarsePointerMq.matches)
+    || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+
+  /** Update input-mode class (`is-touch`) on body so keyboard hints adapt cleanly. */
+  function setTouchMode(enabled) {
+    isTouchMode = !!enabled;
+    document.body.classList.toggle('is-touch', isTouchMode);
+  }
+
+  /** Sync viewport layout classes (`is-playing`, `is-portrait-battle`, `is-mobile-scroll`, `is-touch`). */
+  function syncViewportMode() {
+    const isPlaying = game.state === 'playing';
+    const isNarrowOrShort = mobileViewportMq ? mobileViewportMq.matches : (window.innerWidth <= 900 || window.innerHeight <= 610);
+    const isPortraitBattle = isPlaying && window.innerHeight > window.innerWidth;
+    document.documentElement.classList.toggle('is-playing', isPlaying);
+    document.body.classList.toggle('is-playing', isPlaying);
+    document.body.classList.toggle('is-portrait-battle', isPortraitBattle);
+    document.body.classList.toggle('is-mobile-scroll', game.state === 'title' && isNarrowOrShort);
+    document.body.classList.toggle('is-touch', isTouchMode);
+    if (!isPlaying) {
+      resetJoystick();
+      closeRelicPopover();
+    }
+  }
+
+  let confirmState = null;
+
+  function isConfirmOpen() {
+    return !!(dom.confirmScreen && !dom.confirmScreen.classList.contains('is-hidden'));
+  }
+
+  /**
+   * Open the reusable ink-styled confirmation dialog.
+   * Supports OK/Cancel buttons, backdrop click, Enter confirm, and ESC cancel.
+   */
+  function openConfirmDialog(opts = {}) {
+    if (!dom.confirmScreen) {
+      if (typeof opts.onConfirm === 'function') opts.onConfirm();
+      return;
+    }
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const danger = !!opts.danger;
+    if (dom.confirmEyebrow) dom.confirmEyebrow.textContent = opts.eyebrow || '慎重抉择';
+    if (dom.confirmTitle) dom.confirmTitle.textContent = opts.title || '确 认';
+    if (dom.confirmMessage) dom.confirmMessage.textContent = opts.message || '';
+    if (dom.confirmOkText) dom.confirmOkText.textContent = opts.confirmText || '确认';
+    if (dom.confirmCancelBtn) dom.confirmCancelBtn.textContent = opts.cancelText || '取消';
+    if (dom.confirmModal) dom.confirmModal.classList.toggle('is-danger', danger);
+    if (dom.confirmOkBtn) dom.confirmOkBtn.classList.toggle('is-danger', danger);
+    confirmState = {
+      onConfirm: typeof opts.onConfirm === 'function' ? opts.onConfirm : null,
+      onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
+      opener
+    };
+    dom.confirmScreen.classList.remove('is-hidden');
+    const focusTarget = danger ? dom.confirmCancelBtn : dom.confirmOkBtn;
+    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+  }
+
+  function closeConfirmDialog(confirmed = false) {
+    if (!isConfirmOpen()) return false;
+    const state = confirmState;
+    confirmState = null;
+    dom.confirmScreen.classList.add('is-hidden');
+    if (state && state.opener && typeof state.opener.focus === 'function' && document.contains(state.opener)) {
+      state.opener.focus();
+    }
+    if (confirmed && state && state.onConfirm) state.onConfirm();
+    else if (!confirmed && state && state.onCancel) state.onCancel();
+    return true;
+  }
+
+  function performResetSave() {
     try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* ignore */ }
     meta = defaultMeta();
     saveMeta();
@@ -2811,12 +3233,26 @@
     setMetaMsg('存档已清除');
   }
 
+  function resetSave() {
+    openConfirmDialog({
+      eyebrow: '山门清档',
+      title: '清除道行',
+      message: '确定清除所有道行与传家宝、劫数解锁进度？此举不可挽回。',
+      confirmText: '确定清档',
+      cancelText: '再想想',
+      danger: true,
+      onConfirm: performResetSave
+    });
+  }
+
   function enterInterlude() {
     if (game.state !== 'playing') return;
+    closeRelicPopover();
     const p = game.player;
     game.pendingChapter = 0;
     game.pendingWin = 0;
     game.state = 'interlude';
+    syncViewportMode();
     game.interludeStep = 'root';
     game.interludeRelics = [];
     game.interludeUpgrades = [];
@@ -2847,10 +3283,40 @@
     AudioFX.level();
   }
 
+  /**
+   * Switch a modal's active view tab ('cards' | 'daoji') and sync ARIA/active state.
+   */
+  function setModalTab(bodyEl, tabsEl, tab = 'cards') {
+    const active = tab === 'daoji' ? 'daoji' : 'cards';
+    if (bodyEl) bodyEl.dataset.activeTab = active;
+    if (!tabsEl) return;
+    tabsEl.querySelectorAll('.modal-tab').forEach((btn) => {
+      const on = btn.dataset.tab === active;
+      btn.classList.toggle('is-active', on);
+      btn.setAttribute('aria-selected', on ? 'true' : 'false');
+    });
+  }
+
+  /**
+   * Bind click handlers on a modal tab bar to toggle between card choices and Daoji.
+   */
+  function bindModalTabs(tabsEl, bodyEl, onSwitch) {
+    if (!tabsEl) return;
+    tabsEl.querySelectorAll('.modal-tab').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const tab = btn.dataset.tab === 'daoji' ? 'daoji' : 'cards';
+        setModalTab(bodyEl, tabsEl, tab);
+        if (typeof onSwitch === 'function') onSwitch(tab);
+      });
+    });
+  }
+
   function setInterludeDaoji(visible) {
     if (!dom.daojiInterlude || !dom.interludeBody) return;
     dom.daojiInterlude.classList.toggle('is-hidden', !visible);
     dom.interludeBody.classList.toggle('has-daoji', visible);
+    if (dom.interludeTabs) dom.interludeTabs.classList.toggle('is-hidden', !visible);
+    setModalTab(dom.interludeBody, dom.interludeTabs, 'cards');
     if (visible) {
       renderDaojiPanel(dom.daojiInterlude, game.player, { syncHeight: true, grid: dom.interludeGrid });
     } else {
@@ -2861,8 +3327,9 @@
 
   function renderInterlude() {
     setInterludeDaoji(false);
+    dom.interludeGrid.classList.remove('four');
     if (game.interludeStep === 'root') {
-      dom.interludeHint.innerHTML = '择一项际遇 · 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择';
+      dom.interludeHint.innerHTML = '择一项际遇<span class="key-hint"> · 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择</span>';
       dom.interludeGrid.innerHTML = `
         <button class="upgrade-card reward-card" data-index="0" data-rarity="epic" type="button">
           <div class="upgrade-top"><span class="upgrade-icon">春</span><span class="upgrade-meta"><small>体魄 · 劫余</small><b>回春</b></span><span class="upgrade-rank">+30%</span></div>
@@ -3270,7 +3737,10 @@
 
   function syncDaojiHeight(panel, grid) {
     if (!panel || !grid) return;
-    if (window.matchMedia('(max-width: 760px)').matches) {
+    const isNarrow = window.matchMedia
+      ? window.matchMedia('(max-width: 900px)').matches
+      : window.innerWidth <= 900;
+    if (isNarrow) {
       panel.style.height = '';
       return;
     }
@@ -3298,7 +3768,7 @@
       + daoAnomalyGroup('capstone', '圆满质变', anomalies.capstones)
       + daoAnomalyGroup('epic', '秘品', anomalies.epics)
       + daoAnomalyGroup('relic', '遗物被动', anomalies.relics);
-    const fold = opts.fold !== undefined ? !!opts.fold : window.innerWidth <= 760;
+    const fold = opts.fold !== undefined ? !!opts.fold : (panel === dom.daojiPause && window.innerWidth <= 760);
     const section = (cls, title, body, open = false) => (fold
       ? `<details class="${cls} daoji-fold"${open ? ' open' : ''}><summary class="daoji-title">${title}</summary>${body}</details>`
       : `<section class="${cls}"><h3 class="daoji-title">${title}</h3>${body}</section>`);
@@ -3331,6 +3801,76 @@
     if (game.state === 'interlude') syncDaojiHeight(dom.daojiInterlude, dom.interludeGrid);
   });
 
+  let activeRelicId = null;
+  let relicPopoverPinned = false;
+
+  function syncRelicSlotExpanded() {
+    if (!dom.relicBar) return;
+    dom.relicBar.querySelectorAll('.relic-slot.filled[data-relic-id]').forEach((slot) => {
+      const open = !!activeRelicId && slot.dataset.relicId === activeRelicId;
+      slot.classList.toggle('is-open', open);
+      slot.setAttribute('aria-expanded', open ? 'true' : 'false');
+    });
+  }
+
+  function positionRelicPopover(slotEl) {
+    if (!dom.relicPopover) return;
+    const hudRect = getHudRect();
+    const slotRect = slotEl && slotEl.getBoundingClientRect ? slotEl.getBoundingClientRect() : null;
+    const popW = dom.relicPopover.offsetWidth || 240;
+    const popH = dom.relicPopover.offsetHeight || 92;
+    const pad = 10;
+    if (!slotRect || (slotRect.width === 0 && slotRect.height === 0) || hudRect.width <= 0) {
+      dom.relicPopover.style.left = `${pad}px`;
+      dom.relicPopover.style.top = '16%';
+      return;
+    }
+    const maxLeft = Math.max(pad, hudRect.width - popW - pad);
+    const maxTop = Math.max(pad, hudRect.height - popH - pad);
+    const left = clamp(slotRect.left - hudRect.left, pad, maxLeft);
+    const belowTop = slotRect.bottom - hudRect.top + 8;
+    const aboveTop = slotRect.top - hudRect.top - popH - 8;
+    const top = (belowTop + popH <= hudRect.height - pad || aboveTop < pad)
+      ? clamp(belowTop, pad, maxTop)
+      : clamp(aboveTop, pad, maxTop);
+    dom.relicPopover.style.left = `${Math.round(left)}px`;
+    dom.relicPopover.style.top = `${Math.round(top)}px`;
+  }
+
+  /** Show the floating ink detail card for a held relic without spawning the joystick. */
+  function openRelicPopover(id, slotEl = null, opts = {}) {
+    const r = id ? relicById(id) : null;
+    if (!r || !dom.relicPopover) return false;
+    activeRelicId = id;
+    if (opts.pinned !== undefined) relicPopoverPinned = !!opts.pinned;
+    dom.relicPopover.innerHTML = `
+      <div class="relic-popover-head">
+        <span class="relic-popover-glyph">${r.glyph}</span>
+        <div class="relic-popover-title"><b>${r.name}</b><small>${r.kind || '遗物'}</small></div>
+      </div>
+      <p class="relic-popover-desc">${r.desc}</p>
+    `;
+    dom.relicPopover.classList.remove('is-hidden');
+    dom.relicPopover.setAttribute('aria-hidden', 'false');
+    const anchor = slotEl || (dom.relicBar ? dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${id}"]`) : null);
+    positionRelicPopover(anchor);
+    syncRelicSlotExpanded();
+    return true;
+  }
+
+  /** Hide the relic detail popover and clear any pinned state. */
+  function closeRelicPopover() {
+    const wasOpen = !!(activeRelicId || relicPopoverPinned || (dom.relicPopover && !dom.relicPopover.classList.contains('is-hidden')));
+    activeRelicId = null;
+    relicPopoverPinned = false;
+    if (dom.relicPopover) {
+      dom.relicPopover.classList.add('is-hidden');
+      dom.relicPopover.setAttribute('aria-hidden', 'true');
+    }
+    syncRelicSlotExpanded();
+    return wasOpen;
+  }
+
   function renderRelicBar(force = false) {
     const p = game.player;
     const sig = p ? p.relics.join(',') : '';
@@ -3342,15 +3882,56 @@
       const id = p && p.relics[i];
       const r = id ? relicById(id) : null;
       if (r) {
-        slots.push(`<span class="relic-slot filled" title="${r.name} · ${stripTags(r.desc)}" aria-label="${r.name}">${r.glyph}</span>`);
+        slots.push(`<button type="button" class="relic-slot filled" data-relic-id="${r.id}" aria-label="${r.name}" aria-expanded="false">${r.glyph}</button>`);
       } else {
         slots.push('<span class="relic-slot" aria-hidden="true"></span>');
       }
     }
     dom.relicBar.innerHTML = slots.join('');
+    if (activeRelicId) {
+      if (!p || !p.relics || !p.relics.includes(activeRelicId)) {
+        closeRelicPopover();
+      } else {
+        const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
+        positionRelicPopover(anchor);
+        syncRelicSlotExpanded();
+      }
+    }
+  }
+
+  function confirmLeaveFromPause(title, message, confirmText, onConfirm) {
+    if (game.state !== 'paused') return;
+    openConfirmDialog({
+      eyebrow: '静心抉择',
+      title,
+      message,
+      confirmText,
+      cancelText: '留在静心',
+      danger: true,
+      onConfirm
+    });
+  }
+
+  function confirmRestartFromPause() {
+    confirmLeaveFromPause(
+      '重开此局',
+      '确定放弃当前进度并重开此局？本局尚未结算的修为与机缘将不予保留。',
+      '确定重开',
+      () => restartRun()
+    );
+  }
+
+  function confirmGoHomeFromPause() {
+    confirmLeaveFromPause(
+      '重返山门',
+      '确定放弃当前对局并返回山门？本局尚未结算的修为与机缘将不予保留。',
+      '重返山门',
+      () => goHome()
+    );
   }
 
   function restartRun() {
+    clearEndDaoji();
     dom.end.classList.add('is-hidden');
     startRun();
   }
@@ -3375,6 +3956,112 @@
      INPUT
      ============================================================ */
   const keys = new Set();
+  const JOYSTICK_MAX_RADIUS = 50;
+  const JOYSTICK_DEADZONE = 6;
+  const joystick = {
+    active: false,
+    pointerId: null,
+    originX: 0,
+    originY: 0,
+    dx: 0,
+    dy: 0,
+    x: 0,
+    y: 0
+  };
+
+  function updateJoystickVisual() {
+    if (!dom.joystick) return;
+    dom.joystick.classList.toggle('is-active', joystick.active);
+    if (joystick.active) {
+      dom.joystick.style.left = `${joystick.originX}px`;
+      dom.joystick.style.top = `${joystick.originY}px`;
+    }
+    if (dom.joystickStick) {
+      dom.joystickStick.style.transform = `translate(${joystick.dx}px, ${joystick.dy}px)`;
+    }
+  }
+
+  function resetJoystick() {
+    if (!joystick.active && joystick.x === 0 && joystick.y === 0 && joystick.dx === 0 && joystick.dy === 0) {
+      return;
+    }
+    joystick.active = false;
+    joystick.pointerId = null;
+    joystick.dx = 0;
+    joystick.dy = 0;
+    joystick.x = 0;
+    joystick.y = 0;
+    updateJoystickVisual();
+  }
+
+  function setJoystickVector(x, y) {
+    const nx = Number(x) || 0;
+    const ny = Number(y) || 0;
+    const len = Math.hypot(nx, ny);
+    if (len <= 0.001) {
+      joystick.x = 0;
+      joystick.y = 0;
+    } else if (len > 1) {
+      joystick.x = nx / len;
+      joystick.y = ny / len;
+    } else {
+      joystick.x = nx;
+      joystick.y = ny;
+    }
+  }
+
+  function getHudRect() {
+    if (dom.hud && dom.hud.getBoundingClientRect) {
+      const r = dom.hud.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) return r;
+    }
+    if (dom.frame && dom.frame.getBoundingClientRect) {
+      const r = dom.frame.getBoundingClientRect();
+      if (r && r.width > 0 && r.height > 0) return r;
+    }
+    return { left: 0, top: 0, width: window.innerWidth || 640, height: window.innerHeight || 360 };
+  }
+
+  function isInteractiveHudTarget(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    return !!target.closest('button, a, input, select, textarea, #pause-btn, #mute-btn, #dash-chip, #art-chip, #relic-bar, #relic-popover, .relic-slot, .relic-popover, .skill-chip, .icon-btn, .overlay');
+  }
+
+  function canSpawnJoystickAt(clientX, clientY) {
+    const rect = getHudRect();
+    const relX = (clientX - rect.left) / Math.max(1, rect.width);
+    const relY = (clientY - rect.top) / Math.max(1, rect.height);
+    if (relX < 0 || relX > 1 || relY < 0 || relY > 1) return false;
+    if (document.body.classList.contains('is-portrait-battle')) {
+      const canvasRect = dom.canvas && dom.canvas.getBoundingClientRect ? dom.canvas.getBoundingClientRect() : null;
+      const inLowerZone = canvasRect && canvasRect.height > 0 ? clientY >= canvasRect.bottom - 4 : relY >= 0.35;
+      return inLowerZone && relX <= 0.65;
+    }
+    return relX <= 0.6;
+  }
+
+  function updateJoystickFromClient(clientX, clientY) {
+    const rect = getHudRect();
+    const rawDx = (clientX - rect.left) - joystick.originX;
+    const rawDy = (clientY - rect.top) - joystick.originY;
+    const distLen = Math.hypot(rawDx, rawDy);
+    if (distLen > JOYSTICK_MAX_RADIUS) {
+      const scale = JOYSTICK_MAX_RADIUS / distLen;
+      joystick.dx = rawDx * scale;
+      joystick.dy = rawDy * scale;
+    } else {
+      joystick.dx = rawDx;
+      joystick.dy = rawDy;
+    }
+    if (distLen <= JOYSTICK_DEADZONE) {
+      joystick.x = 0;
+      joystick.y = 0;
+    } else {
+      joystick.x = rawDx / distLen;
+      joystick.y = rawDy / distLen;
+    }
+    updateJoystickVisual();
+  }
 
   function movementVector() {
     let x = 0;
@@ -3383,8 +4070,17 @@
     if (keys.has('KeyD') || keys.has('ArrowRight')) x += 1;
     if (keys.has('KeyW') || keys.has('ArrowUp')) y -= 1;
     if (keys.has('KeyS') || keys.has('ArrowDown')) y += 1;
-    const len = Math.hypot(x, y) || 1;
-    return { x: x / len, y: y / len, moving: x !== 0 || y !== 0 };
+    if (x !== 0 || y !== 0) {
+      const len = Math.hypot(x, y) || 1;
+      return { x: x / len, y: y / len, moving: true };
+    }
+    if (joystick.x !== 0 || joystick.y !== 0) {
+      const len = Math.hypot(joystick.x, joystick.y);
+      const nx = len > 1 ? joystick.x / len : joystick.x;
+      const ny = len > 1 ? joystick.y / len : joystick.y;
+      return { x: nx, y: ny, moving: true };
+    }
+    return { x: 0, y: 0, moving: false };
   }
 
   function tryDash() {
@@ -3394,6 +4090,11 @@
     let dx = mv.x;
     let dy = mv.y;
     if (!mv.moving) { dx = p.facing; dy = 0; }
+    else {
+      const dlen = Math.hypot(dx, dy) || 1;
+      dx /= dlen;
+      dy /= dlen;
+    }
     p.dashX = dx;
     p.dashY = dy;
     p.dashTime = 0.14;
@@ -3430,10 +4131,31 @@
   }
 
   window.addEventListener('keydown', (e) => {
+    setTouchMode(false);
     const code = e.code;
     keys.add(code);
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
     if (e.repeat) return;
+
+    if (isConfirmOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeConfirmDialog(false);
+      } else if (code === 'Enter' || code === 'NumpadEnter') {
+        e.preventDefault();
+        const cancelFocused = dom.confirmCancelBtn && document.activeElement === dom.confirmCancelBtn;
+        closeConfirmDialog(!cancelFocused);
+      }
+      return;
+    }
+
+    if (isUnlockOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeUnlockModal();
+      }
+      return;
+    }
 
     if (game.state === 'title') {
       if (code === 'Digit1' || code === 'Numpad1') selectClass('sword');
@@ -3479,7 +4201,7 @@
     }
     if (game.state === 'paused') {
       if (code === 'Escape') resumeGame();
-      if (code === 'KeyR') restartRun();
+      if (code === 'KeyR') { e.preventDefault(); confirmRestartFromPause(); }
       return;
     }
     if (game.state === 'over' || game.state === 'victory') {
@@ -3490,6 +4212,7 @@
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => {
     keys.clear();
+    resetJoystick();
     if (game.state === 'playing') pauseGame();
   });
   document.addEventListener('visibilitychange', () => {
@@ -3500,6 +4223,20 @@
   /* ============================================================
      HUD
      ============================================================ */
+  function updateSkillChipHud(chipEl, cdFillEl, cdTextEl, cd, cdMax, precise = false) {
+    const ratio = cd > 0 && cdMax > 0 ? clamp(cd / cdMax, 0, 1) : 0;
+    if (cdFillEl) cdFillEl.style.height = (ratio * 100) + '%';
+    if (cdTextEl) {
+      cdTextEl.textContent = cd > 0
+        ? (precise ? cd.toFixed(1) : (cd < 1 ? cd.toFixed(1) : Math.ceil(cd))) + 's'
+        : '';
+    }
+    if (chipEl) {
+      chipEl.classList.toggle('cooling', cd > 0);
+      chipEl.classList.toggle('ready', cd <= 0);
+    }
+  }
+
   function updateHud() {
     const p = game.player;
     if (!p) return;
@@ -3509,20 +4246,27 @@
     dom.stageName.textContent = `${chapter.numeral} · ${chapter.name}`;
     dom.stageSub.textContent = (chapter.stages[game.stageIndex] || chapter.stages[0]).name;
     renderRelicBar();
-    dom.hpFill.style.width = clamp((p.hp / p.maxHp) * 100, 0, 100) + '%';
-    dom.hpText.textContent = `${Math.max(0, Math.ceil(p.hp))} / ${Math.ceil(p.maxHp)}`;
+    const hpCur = Math.max(0, Math.ceil(p.hp));
+    const hpMax = Math.max(1, Math.ceil(p.maxHp));
+    const shieldCur = p.shield > 0 ? Math.ceil(p.shield) : 0;
+    const hasShield = shieldCur > 0;
+    const totalCap = hasShield ? Math.max(1, p.maxHp, p.hp + p.shield) : Math.max(1, p.maxHp);
+    const hpPct = clamp((p.hp / totalCap) * 100, 0, 100);
+    const shieldPct = hasShield ? clamp((p.shield / totalCap) * 100, 0, 100 - hpPct) : 0;
+    dom.hpFill.style.width = hpPct + '%';
+    if (dom.shieldFill) dom.shieldFill.style.width = shieldPct + '%';
+    if (dom.hpMeter) dom.hpMeter.classList.toggle('has-shield', hasShield);
+    if (hasShield) {
+      dom.hpText.innerHTML = `${hpCur} / ${hpMax}<span class="hp-shield-tag"> (+${shieldCur})</span>`;
+    } else {
+      dom.hpText.textContent = `${hpCur} / ${hpMax}`;
+    }
     dom.xpFill.style.width = clamp((game.xp / game.xpNext) * 100, 0, 100) + '%';
     dom.levelText.textContent = cnNum(game.level) + '重';
     dom.hud.classList.toggle('low-hp', p.hp / p.maxHp <= 0.28);
 
-    const artRatio = p.skillCd > 0 ? p.skillCd / p.skillMax : 0;
-    dom.artCdFill.style.height = artRatio * 100 + '%';
-    dom.artCdText.textContent = p.skillCd > 0 ? Math.ceil(p.skillCd) + 's' : '';
-    dom.artChip.classList.toggle('cooling', p.skillCd > 0);
-    dom.artChip.classList.toggle('ready', p.skillCd <= 0);
-
-    const dashRatio = p.dashCd > 0 ? p.dashCd / p.dashCdMax : 0;
-    dom.dashCdFill.style.height = dashRatio * 100 + '%';
+    updateSkillChipHud(dom.artChip, dom.artCdFill, dom.artCdText, p.skillCd, p.skillMax, false);
+    updateSkillChipHud(dom.dashChip, dom.dashCdFill, dom.dashCdText, p.dashCd, p.dashCdMax, true);
 
     if (game.boss && !game.boss.dead) {
       dom.bossWrap.classList.remove('is-hidden');
@@ -3676,6 +4420,7 @@
     p.rerolls--;
     game.choices = next;
     if (game.choices.some((u) => isOwnedUnfinished(u, p))) p.boonPity = 0;
+    setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
     renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
     AudioFX.tone(520, 0.08, 'sine', 0.02);
@@ -3695,8 +4440,11 @@
       showToast('诸法已尽 · 气血回复');
       return;
     }
+    closeRelicPopover();
     game.state = 'levelup';
+    syncViewportMode();
     dom.luLevel.textContent = cnNum(game.level);
+    setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
     dom.levelup.classList.remove('is-hidden');
     renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
@@ -3727,6 +4475,7 @@
     applyUpgradeEffect(u);
     dom.levelup.classList.add('is-hidden');
     game.state = 'playing';
+    syncViewportMode();
     showToast(`悟得 · ${u.name}${isCapstone ? '·圆满' : ''}`);
     updateHud();
   }
@@ -10315,31 +11064,220 @@
   dom.classGrid.querySelectorAll('.class-card').forEach((card) => {
     card.addEventListener('click', () => selectClass(card.dataset.class));
   });
-  dom.muteBtn.addEventListener('click', () => {
-    game.muted = !game.muted;
-    AudioFX.muted = game.muted;
-    dom.muteBtn.classList.toggle('muted', game.muted);
-    dom.muteBtn.textContent = game.muted ? '静' : '音';
-    if (!game.muted) {
-      AudioFX.init();
-      AudioFX.tone(660, 0.08, 'sine', 0.025);
-    }
-  });
+  if (dom.muteBtn) dom.muteBtn.addEventListener('click', () => toggleMute());
+  if (dom.pauseMuteBtn) dom.pauseMuteBtn.addEventListener('click', () => toggleMute());
+  if (dom.volumeSlider) {
+    const onVolumeChange = (e) => {
+      AudioFX.setVolume(e.target.value);
+      syncAudioUI();
+    };
+    dom.volumeSlider.addEventListener('input', onVolumeChange);
+    dom.volumeSlider.addEventListener('change', onVolumeChange);
+  }
   $('resume-btn').addEventListener('click', resumeGame);
-  $('restart-pause-btn').addEventListener('click', restartRun);
-  $('home-pause-btn').addEventListener('click', goHome);
+  $('restart-pause-btn').addEventListener('click', confirmRestartFromPause);
+  $('home-pause-btn').addEventListener('click', confirmGoHomeFromPause);
   $('again-btn').addEventListener('click', restartRun);
   $('home-btn').addEventListener('click', goHome);
+  if (dom.endDaojiBtn) dom.endDaojiBtn.addEventListener('click', toggleEndDaoji);
   if (dom.rerollBtn) dom.rerollBtn.addEventListener('click', rerollChoices);
+  bindModalTabs(dom.levelupTabs, dom.levelupBody, () => syncDaojiHeight(dom.daojiLevelup, dom.upgradeGrid));
+  bindModalTabs(dom.interludeTabs, dom.interludeBody, () => syncDaojiHeight(dom.daojiInterlude, dom.interludeGrid));
   if (dom.resetSave) dom.resetSave.addEventListener('click', resetSave);
+  if (dom.openUnlockBtn) dom.openUnlockBtn.addEventListener('click', openUnlockModal);
+  if (dom.unlockCloseBtn) dom.unlockCloseBtn.addEventListener('click', closeUnlockModal);
+  if (dom.unlockScreen) {
+    dom.unlockScreen.addEventListener('click', (e) => {
+      if (e.target === dom.unlockScreen) closeUnlockModal();
+    });
+  }
+  if (dom.starterBackBtn) dom.starterBackBtn.addEventListener('click', goHome);
+  if (dom.confirmOkBtn) dom.confirmOkBtn.addEventListener('click', () => closeConfirmDialog(true));
+  if (dom.confirmCancelBtn) dom.confirmCancelBtn.addEventListener('click', () => closeConfirmDialog(false));
+  if (dom.confirmScreen) {
+    dom.confirmScreen.addEventListener('click', (e) => {
+      if (e.target === dom.confirmScreen) closeConfirmDialog(false);
+    });
+  }
+  function bindSkillTrigger(el, handler) {
+    if (!el) return;
+    let suppressClick = false;
+    let suppressTimer = 0;
+    const scheduleClearSuppress = () => {
+      clearTimeout(suppressTimer);
+      suppressTimer = setTimeout(() => { suppressClick = false; }, 80);
+    };
+    el.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      clearTimeout(suppressTimer);
+      suppressClick = true;
+      el.classList.add('is-pressed');
+      handler();
+    });
+    const endPress = () => {
+      el.classList.remove('is-pressed');
+      if (suppressClick) scheduleClearSuppress();
+    };
+    el.addEventListener('pointerup', endPress);
+    el.addEventListener('pointercancel', endPress);
+    el.addEventListener('pointerleave', () => el.classList.remove('is-pressed'));
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (suppressClick) {
+        clearTimeout(suppressTimer);
+        suppressClick = false;
+        return;
+      }
+      handler();
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.code === 'Enter' || e.code === 'Space') {
+        e.preventDefault();
+        e.stopPropagation();
+        handler();
+      }
+    });
+  }
 
-  window.addEventListener('pointerdown', () => AudioFX.init(), { once: true });
+  bindSkillTrigger(dom.dashChip, tryDash);
+  bindSkillTrigger(dom.artChip, trySkill);
+
+  if (dom.pauseBtn) {
+    dom.pauseBtn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      e.stopPropagation();
+    });
+    dom.pauseBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      pauseGame();
+    });
+  }
+
+  if (dom.relicBar) {
+    dom.relicBar.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      if (e.target && e.target.closest && e.target.closest('.relic-slot.filled')) {
+        e.stopPropagation();
+      }
+    });
+    dom.relicBar.addEventListener('pointerover', (e) => {
+      if (e.pointerType === 'touch' || relicPopoverPinned) return;
+      const slot = e.target && e.target.closest ? e.target.closest('.relic-slot.filled[data-relic-id]') : null;
+      if (slot) openRelicPopover(slot.dataset.relicId, slot, { pinned: false });
+    });
+    dom.relicBar.addEventListener('pointerleave', () => {
+      if (relicPopoverPinned) return;
+      if (document.activeElement && dom.relicBar.contains(document.activeElement)) return;
+      closeRelicPopover();
+    });
+    dom.relicBar.addEventListener('focusin', (e) => {
+      if (relicPopoverPinned) return;
+      const slot = e.target && e.target.closest ? e.target.closest('.relic-slot.filled[data-relic-id]') : null;
+      if (slot) openRelicPopover(slot.dataset.relicId, slot, { pinned: false });
+    });
+    dom.relicBar.addEventListener('focusout', (e) => {
+      if (relicPopoverPinned) return;
+      if (!e.relatedTarget || !dom.relicBar.contains(e.relatedTarget)) closeRelicPopover();
+    });
+    dom.relicBar.addEventListener('click', (e) => {
+      const slot = e.target && e.target.closest ? e.target.closest('.relic-slot.filled[data-relic-id]') : null;
+      if (!slot) return;
+      e.stopPropagation();
+      const id = slot.dataset.relicId;
+      if (relicPopoverPinned && activeRelicId === id) {
+        closeRelicPopover();
+        if (typeof slot.blur === 'function') slot.blur();
+      } else {
+        openRelicPopover(id, slot, { pinned: true });
+      }
+    });
+  }
+
+  if (dom.relicPopover) {
+    dom.relicPopover.addEventListener('pointerdown', (e) => e.stopPropagation());
+    dom.relicPopover.addEventListener('click', (e) => e.stopPropagation());
+  }
+
+  if (dom.hud) {
+    dom.hud.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') setTouchMode(true);
+      if (game.state !== 'playing' || isConfirmOpen() || joystick.active) return;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (isInteractiveHudTarget(e.target)) return;
+      if (!canSpawnJoystickAt(e.clientX, e.clientY)) return;
+      e.preventDefault();
+      const rect = getHudRect();
+      joystick.active = true;
+      joystick.pointerId = e.pointerId != null ? e.pointerId : 0;
+      joystick.originX = e.clientX - rect.left;
+      joystick.originY = e.clientY - rect.top;
+      joystick.dx = 0;
+      joystick.dy = 0;
+      joystick.x = 0;
+      joystick.y = 0;
+      updateJoystickVisual();
+      try {
+        if (dom.hud.setPointerCapture && e.pointerId != null) dom.hud.setPointerCapture(e.pointerId);
+      } catch (_) { /* ignore synthetic pointer errors */ }
+    });
+  }
+
+  window.addEventListener('pointermove', (e) => {
+    const pid = e.pointerId != null ? e.pointerId : 0;
+    if (!joystick.active || pid !== joystick.pointerId) return;
+    if (game.state !== 'playing') { resetJoystick(); return; }
+    e.preventDefault();
+    updateJoystickFromClient(e.clientX, e.clientY);
+  }, { passive: false });
+
+  function handleJoystickPointerEnd(e) {
+    const pid = e.pointerId != null ? e.pointerId : 0;
+    if (!joystick.active || pid !== joystick.pointerId) return;
+    try {
+      if (dom.hud && dom.hud.releasePointerCapture && e.pointerId != null) dom.hud.releasePointerCapture(e.pointerId);
+    } catch (_) { /* ignore synthetic pointer errors */ }
+    resetJoystick();
+  }
+  window.addEventListener('pointerup', handleJoystickPointerEnd);
+  window.addEventListener('pointercancel', handleJoystickPointerEnd);
+
+  if (coarsePointerMq && coarsePointerMq.addEventListener) {
+    coarsePointerMq.addEventListener('change', (e) => setTouchMode(e.matches));
+  }
+
+  window.addEventListener('resize', () => {
+    syncViewportMode();
+    if (activeRelicId && dom.relicBar) {
+      const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
+      positionRelicPopover(anchor);
+    }
+  });
+
+  function handleOutsideRelicDismiss(e) {
+    if (!activeRelicId) return;
+    const t = e.target;
+    if (t && typeof t.closest === 'function' && t.closest('.relic-slot.filled, #relic-popover')) return;
+    closeRelicPopover();
+  }
+
+  window.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'touch') setTouchMode(true);
+    handleOutsideRelicDismiss(e);
+    AudioFX.init();
+  }, true);
+
+  window.addEventListener('click', handleOutsideRelicDismiss);
 
   BACKGROUND = makeBackground();
   buildWeather();
   selectClass('sword');
   renderMetaUI();
+  syncAudioUI();
   game.state = 'title';
+  syncViewportMode();
 
   const missingRenderers = rendererCoverage().missing;
   if (missingRenderers.length) {
@@ -10352,11 +11290,44 @@
     get meta() { return meta; },
     chapters: CHAPTERS,
     difficulties: DIFFICULTIES,
+    unlocks: UNLOCKS,
     balance: BALANCE,
     arena: ARENA,
     keys,
+    AudioFX,
+    toggleMute,
+    syncAudioUI,
+    pauseGame,
+    resumeGame,
+    endRun,
+    restartRun,
+    goHome,
+    performResetSave,
+    toggleEndDaoji,
     setFramePaused: (value) => { framePaused = !!value; },
+    openConfirmDialog,
+    closeConfirmDialog,
+    isConfirmOpen,
+    openUnlockModal,
+    closeUnlockModal,
+    isUnlockOpen,
+    buyUnlock,
+    selectDifficulty,
+    renderMetaUI,
+    nextUnlockHint,
+    syncViewportMode,
+    setTouchMode,
+    isTouchMode: () => isTouchMode,
     tryDash,
+    trySkill,
+    updateHud,
+    renderRelicBar,
+    openRelicPopover,
+    closeRelicPopover,
+    movementVector,
+    joystick: () => ({ ...joystick }),
+    setJoystick: setJoystickVector,
+    resetJoystick,
     relics: RELICS,
     upgrades: UPGRADES,
     daoStats,
