@@ -3219,11 +3219,11 @@ body.is-touch .chip-icon {
     right: max(3%, var(--safe-right));
   }
   body.is-playing:not(.is-portrait-battle) .relic-bar {
-    top: calc(max(2.2%, var(--safe-top)) + 3.4em);
+    top: calc(max(2.2%, var(--safe-top)) + 5.4em);
     left: max(3%, var(--safe-left));
   }
   body.is-playing:not(.is-portrait-battle) .boss-wrap {
-    top: calc(max(2.2%, var(--safe-top)) + 3.6em);
+    top: calc(max(2.2%, var(--safe-top)) + 5.4em);
   }
   body.is-playing .skill-chip {
     min-width: 104px;
@@ -3278,25 +3278,48 @@ body.is-portrait-battle .hud-top {
   top: calc(var(--safe-top) + 6px);
   left: max(12px, var(--safe-left));
   right: max(12px, var(--safe-right));
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
+  gap: 6px;
 }
 body.is-portrait-battle .hud-brand {
   min-width: 0;
-  gap: 6px;
-  padding: 2px 8px 2px 4px;
+  gap: 5px;
+  padding: 2px 7px 2px 4px;
+}
+body.is-portrait-battle .mini-seal {
+  width: 2.15em;
+  height: 2.15em;
+  font-size: 1.35em;
+}
+body.is-portrait-battle .hud-brand-text b {
+  font-size: 1.12em;
+  letter-spacing: .14em;
 }
 body.is-portrait-battle .hud-brand-text small { display: none; }
 body.is-portrait-battle .hud-right {
   min-width: 0;
-  gap: 6px;
+  gap: 5px;
 }
 body.is-portrait-battle .kill-counter {
-  padding: 3px 8px;
+  gap: 4px;
+  padding: 3px 6px;
+  font-size: .78em;
+  letter-spacing: .08em;
+}
+body.is-portrait-battle .kill-counter b {
+  font-size: 1.4em;
 }
 body.is-portrait-battle .stage-clock {
-  top: 50%;
-  padding: 2px 10px 3px;
-  transform: translate(-50%, -50%);
+  position: static;
+  left: auto;
+  top: auto;
+  justify-self: center;
+  min-width: 0;
+  max-width: 100%;
+  padding: 2px 8px 3px;
+  transform: none;
 }
 body.is-portrait-battle .hud-bottom {
   position: absolute;
@@ -3340,14 +3363,17 @@ body.is-portrait-battle .icon-btn {
   min-height: 38px;
 }
 body.is-portrait-battle .boss-wrap {
-  top: calc(var(--safe-top) + 118px + min(56.25vw, 44dvh));
+  top: calc(var(--safe-top) + 66px + 3.6em + min(56.25vw, 44dvh));
   width: min(88vw, 440px);
   padding: 4px 10px 6px;
 }
 body.is-portrait-battle .relic-bar {
-  top: calc(var(--safe-top) + 166px + min(56.25vw, 44dvh));
+  top: calc(var(--safe-top) + 66px + 3.4em + min(56.25vw, 44dvh));
   left: max(14px, var(--safe-left));
   transform: none;
+}
+body.is-portrait-battle #boss-wrap:not(.is-hidden) ~ .relic-bar {
+  top: calc(var(--safe-top) + 66px + 7.1em + min(56.25vw, 44dvh));
 }
 body.is-portrait-battle .relic-popover {
   font-size: 13px;

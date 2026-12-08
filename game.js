@@ -4608,6 +4608,7 @@
     updateSkillChipHud(dom.artChip, dom.artCdFill, dom.artCdText, p.skillCd, p.skillMax, false);
     updateSkillChipHud(dom.dashChip, dom.dashCdFill, dom.dashCdText, p.dashCd, p.dashCdMax, true);
 
+    const wasBossHidden = dom.bossWrap.classList.contains('is-hidden');
     if (game.boss && !game.boss.dead) {
       dom.bossWrap.classList.remove('is-hidden');
       dom.bossName.textContent = game.boss.name || '妖王';
@@ -4616,6 +4617,10 @@
       dom.bossPct.textContent = Math.ceil(pct * 100) + '%';
     } else {
       dom.bossWrap.classList.add('is-hidden');
+    }
+    if (activeRelicId && wasBossHidden !== dom.bossWrap.classList.contains('is-hidden') && dom.relicBar) {
+      const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
+      positionRelicPopover(anchor);
     }
   }
 
