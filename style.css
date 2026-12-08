@@ -1457,6 +1457,7 @@ body.is-playing .touch-zone {
 .levelup-body .upgrade-grid {
   margin-top: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .interlude-body { margin-top: 1.5em; }
@@ -1470,6 +1471,7 @@ body.is-playing .touch-zone {
 }
 .interlude-body.has-daoji .interlude-grid {
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(232, 221, 195, .26) transparent;
 }
@@ -1608,6 +1610,7 @@ body.is-playing .touch-zone {
   margin-top: .48em;
   max-height: 8.5em;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .daoji-other {
@@ -1732,6 +1735,7 @@ body.is-playing .touch-zone {
   flex: 1 1 auto;
   min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: rgba(232, 221, 195, .26) transparent;
 }
@@ -2476,27 +2480,29 @@ body.is-playing .touch-zone {
   width: min(92%, 960px);
   max-height: 94%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.9em 2.1em 1.5em;
   scrollbar-width: thin;
   scrollbar-color: rgba(232, 221, 195, .24) transparent;
   animation: modal-in .26s ease both;
 }
 .modal-close {
-  position: absolute;
-  top: 14px;
-  right: 14px;
+  position: sticky;
+  top: 0;
   display: grid;
   place-items: center;
   width: 34px;
   height: 34px;
+  margin: 0 0 -34px auto;
   border: 1px solid var(--border-subtle);
-  background: rgba(10, 18, 16, .75);
+  background: rgba(10, 18, 16, .92);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, .45);
   color: var(--text-secondary);
   font-family: var(--font-sans);
   font-size: 20px;
   line-height: 1;
   cursor: pointer;
-  z-index: 2;
+  z-index: 4;
   transition: color .18s ease, border-color .18s ease, background .18s ease;
 }
 .modal-close:hover,
@@ -2792,6 +2798,7 @@ body.is-playing .touch-zone {
 .pause-modal {
   max-height: 96%;
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .starter-modal .modal-head h2,
@@ -2929,6 +2936,7 @@ body.is-playing .touch-zone {
   min-height: 180px;
   max-height: clamp(210px, 38dvh, 380px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   margin: 0 0 1em;
   scrollbar-width: thin;
   scrollbar-color: rgba(232, 221, 195, .26) transparent;
@@ -2955,6 +2963,9 @@ body.is-playing .touch-zone {
 }
 .confirm-modal {
   width: min(92%, 440px);
+  max-height: 94dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.7em 1.8em 1.45em;
   text-align: center;
   animation: modal-in .22s ease both;
@@ -3001,8 +3012,8 @@ body.is-playing .touch-zone {
    Responsive & Dual-mode Viewport
    ============================================================ */
 @media (max-width: 900px), (max-height: 610px) {
-  html:not(.is-playing),
-  body:not(.is-playing) {
+  html:not(.is-playing):not(.is-modal-open),
+  body:not(.is-playing):not(.is-modal-open) {
     height: auto;
     min-height: 100dvh;
     overflow-x: hidden;
@@ -3038,8 +3049,11 @@ body.is-playing .touch-zone {
   body:not(.is-playing) .overlay:not(.start-screen) {
     position: fixed;
     inset: 0;
-    overflow-y: auto;
+    overflow: hidden;
     padding: calc(12px + var(--safe-top)) calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
+  }
+  body:not(.is-playing) .overlay:not(.start-screen) > .modal {
+    max-height: 100%;
   }
   .hero-copy { margin-top: .6em; }
   .class-grid { flex: none; }
@@ -3095,6 +3109,7 @@ body.is-playing .touch-zone {
     display: flex;
     max-height: clamp(240px, 56dvh, 520px);
     overflow-y: auto;
+    overscroll-behavior: contain;
   }
   .levelup-body[data-active-tab="daoji"] .daoji-scroll,
   .interlude-body.has-daoji[data-active-tab="daoji"] .daoji-scroll {
@@ -3361,6 +3376,14 @@ body.is-playing .touch-zone {
 /* ============================================================
    Battle Viewport Modes & Touch Controls
    ============================================================ */
+html.is-modal-open,
+body.is-modal-open {
+  height: 100dvh;
+  min-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
 html.is-playing,
 body.is-playing {
   height: 100dvh;
@@ -3610,12 +3633,12 @@ body.is-portrait-battle .toast {
   }
   .modal-close,
   #unlock-close-btn {
-    top: 10px;
-    right: 10px;
+    top: 0;
     width: 44px;
     height: 44px;
     min-width: 44px;
     min-height: 44px;
+    margin: 0 0 -44px auto;
   }
   .diff-btn {
     min-height: 44px;
