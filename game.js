@@ -2066,6 +2066,20 @@
     skillChipCache = new WeakMap();
   }
 
+  /**
+   * Sync boss HUD visibility and title with `hudCache` so callers never patch `hudCache` manually.
+   */
+  function syncBossHud({ active, name } = {}) {
+    if (active !== undefined && active !== hudCache.bossActive) {
+      dom.bossWrap.classList.toggle('is-hidden', !active);
+      hudCache.bossActive = active;
+    }
+    if (name !== undefined && name !== hudCache.bossName) {
+      dom.bossName.textContent = name;
+      hudCache.bossName = name;
+    }
+  }
+
   /* ============================================================
      ATTRIBUTION
      诊断开关默认关闭；关闭时除一次布尔判断外不对行为、随机序列或性能产生影响。
@@ -3092,12 +3106,12 @@
       pause: {
         getEl: () => dom.pause,
         hideBase: false,
-        getDefaultFocus: () => dom.resumeBtn || $('resume-btn')
+        getDefaultFocus: () => dom.resumeBtn
       },
       end: {
         getEl: () => dom.end,
         hideBase: true,
-        getDefaultFocus: () => dom.againBtn || $('again-btn') || dom.homeBtn || $('home-btn')
+        getDefaultFocus: () => dom.againBtn || dom.homeBtn
       },
       confirm: {
         getEl: () => dom.confirmScreen,
@@ -3173,6 +3187,7 @@
       baseId = nextBaseId;
       modalStack = [];
       syncDom();
+      syncViewportMode();
       const activeEl = getActiveContainer();
       if (opts.restoreFocus !== false) {
         const opener = prevTop ? prevTop.opener : null;
@@ -3211,6 +3226,7 @@
         }
       }
       syncDom();
+      syncViewportMode();
       focusModalDefault(id, opts.focusTarget);
     }
 
@@ -3219,6 +3235,7 @@
       if (idx < 0) return false;
       const [removed] = modalStack.splice(idx, 1);
       syncDom();
+      syncViewportMode();
       const activeEl = getActiveContainer();
       const top = topEntry();
       if (opts.restoreFocus !== false && removed && removed.opener) {
@@ -3281,6 +3298,7 @@
       ensureModalFocus,
       handleTabTrap,
       isOpen: (id) => modalStack.some((entry) => entry.id === id),
+      hasModal: () => modalStack.length > 0,
       topModalId: () => {
         const top = topEntry();
         return top ? top.id : null;
@@ -3314,7 +3332,7 @@
     if (dom.shieldFill) dom.shieldFill.style.width = '0%';
     if (dom.hpMeter) dom.hpMeter.classList.remove('has-shield');
     dom.xpFill.style.width = '0%';
-    dom.bossWrap.classList.add('is-hidden');
+    syncBossHud({ active: false });
     dom.hud.classList.remove('low-hp');
     closeRelicPopover();
     renderRelicBar(true);
@@ -3347,7 +3365,6 @@
     closeUnlockModal();
     clearEndDaoji();
     game.state = 'starter';
-    syncViewportMode();
     game.starterRelic = null;
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.starterGrid.innerHTML = STARTER_RELICS.map((id, i) => relicCardHtml(relicById(id), i)).join('');
@@ -3372,7 +3389,6 @@
     closeUnlockModal();
     clearEndDaoji();
     resetRun(game.cls);
-    syncViewportMode();
     game.starterRelic = starterId || null;
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     dom.end.classList.remove('victory');
@@ -3429,9 +3445,7 @@
     }
     BACKGROUND = getStageBackground(idx, 0);
     buildWeather(chapter.theme, 0);
-    dom.bossWrap.classList.add('is-hidden');
-    dom.stageName.textContent = `${chapter.numeral} · ${chapter.name}`;
-    dom.stageSub.textContent = chapter.stages[0].name;
+    syncBossHud({ active: false });
     if (screenStack.topModalId()) screenStack.setBase('hud', { restoreFocus: false });
     game.state = 'playing';
     syncViewportMode();
@@ -3473,10 +3487,9 @@
     game.pendingChapter = 0;
     game.interlude = null;
     game.state = 'title';
-    syncViewportMode();
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
-    dom.bossWrap.classList.add('is-hidden');
     resetHudCache();
+    syncBossHud({ active: false });
     screenStack.setBase('title', { fallbackFocus: dom.startBtn });
     renderMetaUI();
   }
@@ -3485,7 +3498,6 @@
     if (game.state !== 'playing') return;
     closeRelicPopover();
     game.state = 'paused';
-    syncViewportMode();
     syncAudioUI();
     renderDaojiPanel(dom.daojiPause, game.player);
     screenStack.pushModal('pause', { base: 'hud' });
@@ -3494,7 +3506,6 @@
   function resumeGame() {
     if (game.state !== 'paused') return;
     game.state = 'playing';
-    syncViewportMode();
     screenStack.popModal('pause');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
@@ -3537,7 +3548,6 @@
     else game.chapterCleared = Math.max(game.chapterCleared, game.chapterIndex);
     const daoGain = awardDao(victory);
     game.state = victory ? 'victory' : 'over';
-    syncViewportMode();
     clearEndDaoji();
     if (dom.endDaojiBtn) dom.endDaojiBtn.classList.toggle('is-hidden', !game.player);
     dom.end.classList.remove('victory');
@@ -3783,13 +3793,10 @@
     renderUnlockModal();
     screenStack.pushModal('unlock', { base: 'title', opener });
     if (dom.unlockModal) dom.unlockModal.scrollTop = 0;
-    syncViewportMode();
   }
 
   function closeUnlockModal() {
-    const closed = screenStack.popModal('unlock');
-    if (closed) syncViewportMode();
-    return closed;
+    return screenStack.popModal('unlock');
   }
 
   const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
@@ -3809,14 +3816,7 @@
     const isPlaying = game.state === 'playing';
     const isNarrowOrShort = mobileViewportMq ? mobileViewportMq.matches : (window.innerWidth <= 900 || window.innerHeight <= 610);
     const isPortraitBattle = isPlaying && window.innerHeight > window.innerWidth;
-    const isModalOpen = isUnlockOpen()
-      || isConfirmOpen()
-      || game.state === 'starter'
-      || game.state === 'paused'
-      || game.state === 'levelup'
-      || game.state === 'interlude'
-      || game.state === 'over'
-      || game.state === 'victory';
+    const isModalOpen = screenStack.hasModal();
     const wasModalOpen = document.body.classList.contains('is-modal-open');
     if (isModalOpen && !wasModalOpen && !isPlaying) {
       savedModalScrollY = window.scrollY || window.pageYOffset || 0;
@@ -3873,7 +3873,6 @@
       opener,
       focusTarget: () => (danger ? dom.confirmCancelBtn : dom.confirmOkBtn)
     });
-    syncViewportMode();
   }
 
   function closeConfirmDialog(confirmed = false) {
@@ -3881,7 +3880,6 @@
     const state = confirmState;
     confirmState = null;
     screenStack.popModal('confirm');
-    syncViewportMode();
     if (confirmed && state && state.onConfirm) state.onConfirm();
     else if (!confirmed && state && state.onCancel) state.onCancel();
     return true;
@@ -3914,7 +3912,6 @@
     game.pendingChapter = 0;
     game.pendingWin = 0;
     game.state = 'interlude';
-    syncViewportMode();
     game.interludeStep = 'root';
     game.interludeRelics = [];
     game.interludeUpgrades = [];
@@ -3987,6 +3984,13 @@
     }
   }
 
+  /** Render the `#interlude-back` button inside `#interlude-hint` and bind its click handler. */
+  function renderInterludeBackButton() {
+    dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
+    const back = $('interlude-back');
+    if (back) back.addEventListener('click', backInterlude);
+  }
+
   function renderInterlude() {
     setInterludeDaoji(false);
     dom.interludeGrid.classList.remove('four');
@@ -4011,24 +4015,21 @@
       dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
         card.addEventListener('click', () => chooseInterlude(Number(card.dataset.index)));
       });
-    } else if (game.interludeStep === 'relic') {
-      dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
-      dom.interludeGrid.innerHTML = game.interludeRelics.map((r, i) => relicCardHtml(r, i)).join('');
-      dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
-        card.addEventListener('click', () => pickInterludeRelic(card.dataset.id));
-      });
-      const back = $('interlude-back');
-      if (back) back.addEventListener('click', backInterlude);
     } else {
-      dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
-      dom.interludeGrid.classList.toggle('four', game.interludeUpgrades.length === 4);
-      dom.interludeGrid.innerHTML = game.interludeUpgrades.map((u, i) => upgradeCardHtml(u, i, { reward: true, kind: 'upgrade' })).join('');
-      setInterludeDaoji(true);
-      dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
-        card.addEventListener('click', () => pickInterludeUpgrade(Number(card.dataset.index)));
-      });
-      const back = $('interlude-back');
-      if (back) back.addEventListener('click', backInterlude);
+      if (game.interludeStep === 'relic') {
+        dom.interludeGrid.innerHTML = game.interludeRelics.map((r, i) => relicCardHtml(r, i)).join('');
+        dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
+          card.addEventListener('click', () => pickInterludeRelic(card.dataset.id));
+        });
+      } else {
+        dom.interludeGrid.classList.toggle('four', game.interludeUpgrades.length === 4);
+        dom.interludeGrid.innerHTML = game.interludeUpgrades.map((u, i) => upgradeCardHtml(u, i, { reward: true, kind: 'upgrade' })).join('');
+        setInterludeDaoji(true);
+        dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
+          card.addEventListener('click', () => pickInterludeUpgrade(Number(card.dataset.index)));
+        });
+      }
+      renderInterludeBackButton();
     }
     screenStack.ensureModalFocus('interlude');
   }
@@ -5010,16 +5011,11 @@
 
     const wasBossHidden = dom.bossWrap.classList.contains('is-hidden');
     const bossActive = !!(game.boss && !game.boss.dead);
-    if (bossActive !== hudCache.bossActive) {
-      dom.bossWrap.classList.toggle('is-hidden', !bossActive);
-      hudCache.bossActive = bossActive;
-    }
+    syncBossHud({
+      active: bossActive,
+      name: bossActive ? (game.boss.name || '妖王') : undefined
+    });
     if (bossActive) {
-      const bName = game.boss.name || '妖王';
-      if (bName !== hudCache.bossName) {
-        dom.bossName.textContent = bName;
-        hudCache.bossName = bName;
-      }
       const pct = clamp(game.boss.hp / game.boss.maxHp, 0, 1);
       const bossWidth = +(pct * 100).toFixed(2) + '%';
       if (bossWidth !== hudCache.bossWidth) {
@@ -5202,7 +5198,6 @@
     }
     closeRelicPopover();
     game.state = 'levelup';
-    syncViewportMode();
     dom.luLevel.textContent = cnNum(game.level);
     setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
@@ -5236,7 +5231,6 @@
     const isCapstone = Array.isArray(u.tiers) && u.tiers.length > 0 && stack + 1 >= u.max;
     applyUpgradeEffect(u);
     game.state = 'playing';
-    syncViewportMode();
     screenStack.popModal('levelup');
     showToast(`悟得 · ${u.name}${isCapstone ? '·圆满' : ''}`);
     updateHud();
@@ -5932,8 +5926,7 @@
     addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: final ? 180 : 130, color: '#f1d59b', life: 1.0, width: 3 });
     spawnParticles(e.x, e.y, '#f1d59b', final ? 60 : 44, 150, 3, 1.4, { drag: 1.1, glow: true });
     spawnParticles(e.x, e.y, '#c95d48', final ? 36 : 26, 110, 2.6, 1.1, { drag: 1.4 });
-    dom.bossWrap.classList.add('is-hidden');
-    hudCache.bossActive = false;
+    syncBossHud({ active: false });
     if (final) {
       game.chapterCleared = CHAPTERS.length;
       pendingVictory(e);
@@ -5949,8 +5942,7 @@
     game.pendingWin = 1.45;
     showBanner('天劫已渡', '长生路启');
     AudioFX.level();
-    dom.bossWrap.classList.add('is-hidden');
-    hudCache.bossActive = false;
+    syncBossHud({ active: false });
   }
 
   function checkBossPhase(e) {
@@ -6541,8 +6533,7 @@
     if (!boss) return;
     boss.damage = chapter.bossDamage * diff.dmg;
     if (BOSS_DEFS[boss.type]) initBossActionTimers(boss, BOSS_DEFS[boss.type]);
-    dom.bossName.textContent = chapter.bossName;
-    hudCache.bossName = chapter.bossName;
+    syncBossHud({ name: chapter.bossName });
     showBanner('妖王降世', chapter.bossName);
     const last = game.chapterIndex >= CHAPTERS.length - 1;
     showToast(chapter.bossIntro || (last ? '击破妖王 · 方可问取长生' : '击破妖王 · 方可继续前行'));
