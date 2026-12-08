@@ -190,6 +190,9 @@
     end: $('end-screen'),
     endModal: $('end-screen') ? $('end-screen').querySelector('.end-modal') : null,
     endDaojiBtn: $('end-daoji-btn'),
+    againBtn: $('again-btn'),
+    homeBtn: $('home-btn'),
+    resumeBtn: $('resume-btn'),
     pauseMuteBtn: $('pause-mute-btn'),
     volumeSlider: $('volume-slider'),
     volumeValue: $('volume-value'),
@@ -2971,6 +2974,291 @@
     game.choices = [];
   }
 
+  /* ============================================================
+     Screen Stack, Inert Isolation & Modal Focus Trap
+     ============================================================ */
+  const FOCUSABLE_SELECTOR = [
+    'a[href]',
+    'button:not([disabled])',
+    'input:not([disabled]):not([type="hidden"])',
+    'select:not([disabled])',
+    'textarea:not([disabled])',
+    'details > summary',
+    '[tabindex]:not([tabindex="-1"])'
+  ].join(',');
+
+  function isElementVisibleForFocus(el, boundaryEl) {
+    if (!el || el.disabled) return false;
+    if (el.closest && el.closest('.is-hidden, [inert], [hidden]')) return false;
+    let cur = el;
+    while (cur && cur !== boundaryEl) {
+      const parent = cur.parentElement;
+      if (parent && parent.tagName === 'DETAILS' && !parent.open && !(parent.hasAttribute && parent.hasAttribute('open'))) {
+        if (cur.tagName !== 'SUMMARY') return false;
+      }
+      if (typeof window.getComputedStyle === 'function') {
+        const cs = window.getComputedStyle(cur);
+        if (cs && (cs.display === 'none' || cs.visibility === 'hidden')) return false;
+      }
+      cur = parent;
+    }
+    return true;
+  }
+
+  function getFocusableElements(container) {
+    if (!container || typeof container.querySelectorAll !== 'function') return [];
+    const nodes = Array.from(container.querySelectorAll(FOCUSABLE_SELECTOR));
+    return nodes.filter((el) => isElementVisibleForFocus(el, container));
+  }
+
+  function setContainerInert(el, inert) {
+    if (!el) return;
+    el.inert = !!inert;
+    if (typeof el.setAttribute === 'function' && typeof el.removeAttribute === 'function') {
+      if (inert) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    }
+  }
+
+  const screenStack = (() => {
+    const BASE_SCREENS = {
+      title: () => dom.start,
+      hud: () => dom.hud
+    };
+
+    const MODAL_DEFS = {
+      unlock: {
+        getEl: () => dom.unlockScreen,
+        hideBase: false,
+        getDefaultFocus: () => {
+          const firstAffordable = dom.unlockGrid ? dom.unlockGrid.querySelector('.unlock-card.is-affordable:not([disabled])') : null;
+          return firstAffordable || dom.unlockCloseBtn;
+        }
+      },
+      starter: {
+        getEl: () => dom.starterScreen,
+        hideBase: true,
+        getDefaultFocus: () => {
+          const firstCard = dom.starterGrid ? dom.starterGrid.querySelector('.reward-card:not([disabled])') : null;
+          return firstCard || dom.starterBackBtn;
+        }
+      },
+      interlude: {
+        getEl: () => dom.interludeScreen,
+        hideBase: false,
+        getDefaultFocus: () => {
+          const firstCard = dom.interludeGrid ? dom.interludeGrid.querySelector('.reward-card:not([disabled])') : null;
+          return firstCard || $('interlude-back');
+        }
+      },
+      levelup: {
+        getEl: () => dom.levelup,
+        hideBase: false,
+        getDefaultFocus: () => {
+          const firstCard = dom.upgradeGrid ? dom.upgradeGrid.querySelector('.upgrade-card:not([disabled])') : null;
+          return firstCard || dom.rerollBtn;
+        }
+      },
+      pause: {
+        getEl: () => dom.pause,
+        hideBase: false,
+        getDefaultFocus: () => dom.resumeBtn || $('resume-btn')
+      },
+      end: {
+        getEl: () => dom.end,
+        hideBase: true,
+        getDefaultFocus: () => dom.againBtn || $('again-btn') || dom.homeBtn || $('home-btn')
+      },
+      confirm: {
+        getEl: () => dom.confirmScreen,
+        hideBase: false,
+        getDefaultFocus: () => dom.confirmCancelBtn || dom.confirmOkBtn
+      }
+    };
+
+    let baseId = 'title';
+    let modalStack = [];
+
+    function topEntry() {
+      return modalStack.length ? modalStack[modalStack.length - 1] : null;
+    }
+
+    function getActiveContainer() {
+      const top = topEntry();
+      if (top && MODAL_DEFS[top.id]) return MODAL_DEFS[top.id].getEl();
+      return BASE_SCREENS[baseId] ? BASE_SCREENS[baseId]() : null;
+    }
+
+    function syncDom() {
+      const hideBase = modalStack.some((entry) => MODAL_DEFS[entry.id] && MODAL_DEFS[entry.id].hideBase);
+      const activeEl = getActiveContainer();
+
+      Object.keys(BASE_SCREENS).forEach((id) => {
+        const el = BASE_SCREENS[id]();
+        if (!el) return;
+        const visible = (id === baseId) && !hideBase;
+        el.classList.toggle('is-hidden', !visible);
+        setContainerInert(el, el !== activeEl);
+      });
+
+      Object.keys(MODAL_DEFS).forEach((id) => {
+        const el = MODAL_DEFS[id].getEl();
+        if (!el) return;
+        const inStack = modalStack.some((entry) => entry.id === id);
+        el.classList.toggle('is-hidden', !inStack);
+        setContainerInert(el, el !== activeEl);
+      });
+    }
+
+    function focusModalDefault(id, customTarget) {
+      const def = MODAL_DEFS[id];
+      if (!def) return false;
+      const modalEl = def.getEl();
+      if (!modalEl) return false;
+      let target = typeof customTarget === 'function' ? customTarget() : customTarget;
+      if (!target || !modalEl.contains(target) || !isElementVisibleForFocus(target, modalEl)) {
+        target = def.getDefaultFocus ? def.getDefaultFocus() : null;
+      }
+      if (!target || !modalEl.contains(target) || !isElementVisibleForFocus(target, modalEl)) {
+        const focusables = getFocusableElements(modalEl);
+        target = focusables[0] || null;
+      }
+      if (target && typeof target.focus === 'function') {
+        target.focus();
+        return true;
+      }
+      return false;
+    }
+
+    function blurStrayFocus(activeEl) {
+      const cur = document.activeElement;
+      if (cur && cur !== document.body && (!activeEl || !activeEl.contains(cur)) && typeof cur.blur === 'function') {
+        cur.blur();
+      }
+    }
+
+    function setBase(nextBaseId, opts = {}) {
+      if (!BASE_SCREENS[nextBaseId]) return;
+      const prevTop = topEntry();
+      baseId = nextBaseId;
+      modalStack = [];
+      syncDom();
+      const activeEl = getActiveContainer();
+      if (opts.restoreFocus !== false) {
+        const opener = prevTop ? prevTop.opener : null;
+        if (opener && activeEl && activeEl.contains(opener) && isElementVisibleForFocus(opener, activeEl) && typeof opener.focus === 'function') {
+          opener.focus();
+          return;
+        }
+        if (opts.fallbackFocus && activeEl && activeEl.contains(opts.fallbackFocus) && isElementVisibleForFocus(opts.fallbackFocus, activeEl) && typeof opts.fallbackFocus.focus === 'function') {
+          opts.fallbackFocus.focus();
+          return;
+        }
+      }
+      blurStrayFocus(activeEl);
+    }
+
+    function pushModal(id, opts = {}) {
+      if (!MODAL_DEFS[id]) return;
+      const opener = opts.opener !== undefined
+        ? opts.opener
+        : (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      if (opts.base && BASE_SCREENS[opts.base]) {
+        baseId = opts.base;
+      }
+      if (opts.clearExisting) {
+        modalStack = [{ id, opener }];
+      } else {
+        const existingIdx = modalStack.findIndex((entry) => entry.id === id);
+        if (existingIdx >= 0) {
+          const existing = modalStack.splice(existingIdx, 1)[0];
+          modalStack.push({
+            id,
+            opener: opts.opener !== undefined ? opts.opener : existing.opener
+          });
+        } else {
+          modalStack.push({ id, opener });
+        }
+      }
+      syncDom();
+      focusModalDefault(id, opts.focusTarget);
+    }
+
+    function popModal(id, opts = {}) {
+      const idx = id ? modalStack.findIndex((entry) => entry.id === id) : (modalStack.length - 1);
+      if (idx < 0) return false;
+      const [removed] = modalStack.splice(idx, 1);
+      syncDom();
+      const activeEl = getActiveContainer();
+      const top = topEntry();
+      if (opts.restoreFocus !== false && removed && removed.opener) {
+        if (activeEl && activeEl.contains(removed.opener) && isElementVisibleForFocus(removed.opener, activeEl) && typeof removed.opener.focus === 'function') {
+          removed.opener.focus();
+          return true;
+        }
+      }
+      if (top) {
+        focusModalDefault(top.id);
+      } else {
+        blurStrayFocus(activeEl);
+      }
+      return true;
+    }
+
+    function ensureModalFocus(id) {
+      const top = topEntry();
+      if (!top || top.id !== id) return false;
+      const def = MODAL_DEFS[id];
+      const modalEl = def ? def.getEl() : null;
+      if (!modalEl) return false;
+      const cur = document.activeElement;
+      if (cur && cur !== document.body && modalEl.contains(cur) && isElementVisibleForFocus(cur, modalEl)) {
+        return false;
+      }
+      return focusModalDefault(id);
+    }
+
+    function handleTabTrap(e) {
+      if ((e.key !== 'Tab' && e.code !== 'Tab') || e.ctrlKey || e.metaKey || e.altKey) return false;
+      const top = topEntry();
+      if (!top || !MODAL_DEFS[top.id]) return false;
+      const modalEl = MODAL_DEFS[top.id].getEl();
+      if (!modalEl) return false;
+      e.preventDefault();
+      const focusables = getFocusableElements(modalEl);
+      if (!focusables.length) {
+        if (typeof modalEl.focus === 'function') {
+          if (typeof modalEl.hasAttribute === 'function' && !modalEl.hasAttribute('tabindex')) {
+            modalEl.setAttribute('tabindex', '-1');
+          }
+          modalEl.focus();
+        }
+        return true;
+      }
+      const idx = focusables.indexOf(document.activeElement);
+      const nextIdx = idx === -1
+        ? (e.shiftKey ? focusables.length - 1 : 0)
+        : (idx + (e.shiftKey ? -1 : 1) + focusables.length) % focusables.length;
+      if (typeof focusables[nextIdx].focus === 'function') focusables[nextIdx].focus();
+      return true;
+    }
+
+    return {
+      setBase,
+      pushModal,
+      popModal,
+      focusModalDefault,
+      ensureModalFocus,
+      handleTabTrap,
+      isOpen: (id) => modalStack.some((entry) => entry.id === id),
+      topModalId: () => {
+        const top = topEntry();
+        return top ? top.id : null;
+      },
+      snapshot: () => ({ base: baseId, modals: modalStack.map((e) => e.id) })
+    };
+  })();
+
   function resetRun(clsKey) {
     if (!CLASS_DATA[clsKey]) clsKey = 'sword';
     game.cls = clsKey;
@@ -2997,8 +3285,6 @@
     if (dom.hpMeter) dom.hpMeter.classList.remove('has-shield');
     dom.xpFill.style.width = '0%';
     dom.bossWrap.classList.add('is-hidden');
-    dom.interludeScreen.classList.add('is-hidden');
-    dom.starterScreen.classList.add('is-hidden');
     dom.hud.classList.remove('low-hp');
     closeRelicPopover();
     renderRelicBar(true);
@@ -3015,57 +3301,51 @@
   }
 
   function startRun() {
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     AudioFX.init();
     if (AudioFX.ctx && AudioFX.ctx.state === 'suspended') AudioFX.ctx.resume();
-    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     if (meta.unlocks.starter) {
-      showStarterSelect();
+      showStarterSelect(opener);
       return;
     }
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
     beginRun(null);
   }
 
-  function showStarterSelect() {
+  function showStarterSelect(opener) {
     closeUnlockModal();
     clearEndDaoji();
     game.state = 'starter';
     syncViewportMode();
     game.starterRelic = null;
-    dom.start.classList.add('is-hidden');
-    dom.levelup.classList.add('is-hidden');
-    dom.pause.classList.add('is-hidden');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
-    dom.end.classList.add('is-hidden');
-    dom.interludeScreen.classList.add('is-hidden');
     dom.starterGrid.innerHTML = STARTER_RELICS.map((id, i) => relicCardHtml(relicById(id), i)).join('');
     dom.starterGrid.querySelectorAll('.reward-card').forEach((card) => {
       card.addEventListener('click', () => chooseStarter(card.dataset.id));
     });
-    dom.starterScreen.classList.remove('is-hidden');
+    screenStack.pushModal('starter', {
+      base: 'title',
+      clearExisting: true,
+      opener
+    });
   }
 
   function chooseStarter(id) {
     if (game.state !== 'starter' || !relicById(id)) return;
-    dom.starterScreen.classList.add('is-hidden');
     game.starterRelic = id;
     beginRun(id);
   }
 
   function beginRun(starterId) {
+    closeConfirmDialog(false);
     closeUnlockModal();
     clearEndDaoji();
     resetRun(game.cls);
     syncViewportMode();
     game.starterRelic = starterId || null;
-    dom.start.classList.add('is-hidden');
-    dom.levelup.classList.add('is-hidden');
-    dom.pause.classList.add('is-hidden');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
-    dom.end.classList.add('is-hidden');
     dom.end.classList.remove('victory');
-    dom.interludeScreen.classList.add('is-hidden');
-    dom.starterScreen.classList.add('is-hidden');
-    dom.hud.classList.remove('is-hidden');
+    screenStack.setBase('hud', { restoreFocus: false });
     if (starterId) acquireRelic(starterId, { silent: true });
     startChapter(0);
     addEffect('portal', { x: game.player.x, y: game.player.y + 8, color: CLASS_DATA[game.cls].color, r: 26, life: 0.8 });
@@ -3121,7 +3401,7 @@
     dom.bossWrap.classList.add('is-hidden');
     dom.stageName.textContent = `${chapter.numeral} · ${chapter.name}`;
     dom.stageSub.textContent = chapter.stages[0].name;
-    dom.interludeScreen.classList.add('is-hidden');
+    if (screenStack.topModalId()) screenStack.setBase('hud', { restoreFocus: false });
     game.state = 'playing';
     syncViewportMode();
     const stageParts = chapter.stages[0].name.split(' · ');
@@ -3162,15 +3442,9 @@
     game.interlude = null;
     game.state = 'title';
     syncViewportMode();
-    dom.hud.classList.add('is-hidden');
-    dom.levelup.classList.add('is-hidden');
-    dom.pause.classList.add('is-hidden');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
-    dom.end.classList.add('is-hidden');
-    dom.interludeScreen.classList.add('is-hidden');
-    dom.starterScreen.classList.add('is-hidden');
-    dom.start.classList.remove('is-hidden');
     dom.bossWrap.classList.add('is-hidden');
+    screenStack.setBase('title', { fallbackFocus: dom.startBtn });
     renderMetaUI();
   }
 
@@ -3181,14 +3455,14 @@
     syncViewportMode();
     syncAudioUI();
     renderDaojiPanel(dom.daojiPause, game.player);
-    dom.pause.classList.remove('is-hidden');
+    screenStack.pushModal('pause', { base: 'hud' });
   }
 
   function resumeGame() {
     if (game.state !== 'paused') return;
     game.state = 'playing';
     syncViewportMode();
-    dom.pause.classList.add('is-hidden');
+    screenStack.popModal('pause');
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
   }
@@ -3233,11 +3507,6 @@
     syncViewportMode();
     clearEndDaoji();
     if (dom.endDaojiBtn) dom.endDaojiBtn.classList.toggle('is-hidden', !game.player);
-    dom.hud.classList.add('is-hidden');
-    dom.levelup.classList.add('is-hidden');
-    dom.pause.classList.add('is-hidden');
-    dom.interludeScreen.classList.add('is-hidden');
-    dom.starterScreen.classList.add('is-hidden');
     dom.end.classList.remove('victory');
     if (victory) dom.end.classList.add('victory');
     dom.endEyebrow.textContent = victory ? '天劫已渡 · 长生可期' : '魂归墨海 · 道心不灭';
@@ -3255,7 +3524,7 @@
       : `${CHAPTERS[game.chapterIndex].numeral} · ${CHAPTERS[game.chapterIndex].name}`;
     dom.endDao.textContent = `+${daoGain}`;
     dom.endUnlock.textContent = nextUnlockHint();
-    dom.end.classList.remove('is-hidden');
+    screenStack.pushModal('end', { base: 'hud', clearExisting: true, opener: null });
     if (victory) AudioFX.level();
   }
 
@@ -3345,6 +3614,7 @@
     if (id === 'tier3') meta.difficulty = 'tier3';
     saveMeta();
     renderMetaUI();
+    screenStack.ensureModalFocus('unlock');
     setMetaMsg(`已解锁 · ${status.def.name}`);
     AudioFX.level();
     return true;
@@ -3354,9 +3624,14 @@
     if (!DIFFICULTIES[id]) return;
     if (id === 'tier2' && !meta.unlocks.tier2) return;
     if (id === 'tier3' && !meta.unlocks.tier3) return;
+    const keepDiffFocus = !!(dom.diffRow && dom.diffRow.contains(document.activeElement));
     meta.difficulty = id;
     saveMeta();
     renderMetaUI();
+    if (keepDiffFocus && dom.diffRow) {
+      const btn = dom.diffRow.querySelector(`.diff-btn[data-diff="${id}"]`);
+      if (btn && typeof btn.focus === 'function') btn.focus();
+    }
   }
 
   function unlockCardHtml(status) {
@@ -3461,10 +3736,8 @@
     renderUnlockModal();
   }
 
-  let unlockOpener = null;
-
   function isUnlockOpen() {
-    return !!(dom.unlockScreen && !dom.unlockScreen.classList.contains('is-hidden'));
+    return screenStack.isOpen('unlock');
   }
 
   /**
@@ -3472,23 +3745,14 @@
    */
   function openUnlockModal() {
     if (!dom.unlockScreen || game.state !== 'title') return;
-    unlockOpener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     if (dom.unlockMsg) dom.unlockMsg.textContent = '';
     renderUnlockModal();
-    dom.unlockScreen.classList.remove('is-hidden');
-    const firstAffordable = dom.unlockGrid ? dom.unlockGrid.querySelector('.unlock-card.is-affordable') : null;
-    const focusTarget = firstAffordable || dom.unlockCloseBtn;
-    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+    screenStack.pushModal('unlock', { base: 'title', opener });
   }
 
   function closeUnlockModal() {
-    if (!isUnlockOpen()) return false;
-    dom.unlockScreen.classList.add('is-hidden');
-    if (unlockOpener && typeof unlockOpener.focus === 'function' && document.contains(unlockOpener)) {
-      unlockOpener.focus();
-    }
-    unlockOpener = null;
-    return true;
+    return screenStack.popModal('unlock');
   }
 
   const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
@@ -3521,7 +3785,7 @@
   let confirmState = null;
 
   function isConfirmOpen() {
-    return !!(dom.confirmScreen && !dom.confirmScreen.classList.contains('is-hidden'));
+    return screenStack.isOpen('confirm');
   }
 
   /**
@@ -3544,22 +3808,19 @@
     if (dom.confirmOkBtn) dom.confirmOkBtn.classList.toggle('is-danger', danger);
     confirmState = {
       onConfirm: typeof opts.onConfirm === 'function' ? opts.onConfirm : null,
-      onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null,
-      opener
+      onCancel: typeof opts.onCancel === 'function' ? opts.onCancel : null
     };
-    dom.confirmScreen.classList.remove('is-hidden');
-    const focusTarget = danger ? dom.confirmCancelBtn : dom.confirmOkBtn;
-    if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
+    screenStack.pushModal('confirm', {
+      opener,
+      focusTarget: () => (danger ? dom.confirmCancelBtn : dom.confirmOkBtn)
+    });
   }
 
   function closeConfirmDialog(confirmed = false) {
     if (!isConfirmOpen()) return false;
     const state = confirmState;
     confirmState = null;
-    dom.confirmScreen.classList.add('is-hidden');
-    if (state && state.opener && typeof state.opener.focus === 'function' && document.contains(state.opener)) {
-      state.opener.focus();
-    }
+    screenStack.popModal('confirm');
     if (confirmed && state && state.onConfirm) state.onConfirm();
     else if (!confirmed && state && state.onCancel) state.onCancel();
     return true;
@@ -3617,7 +3878,7 @@
     const chapter = CHAPTERS[game.chapterIndex];
     dom.interludeCopy.innerHTML = `${chapter.numeral} · ${chapter.name} 已清<br>本章斩妖 <b>${game.interlude.kills}</b> · 用时 <b>${formatTime(game.interlude.time)}</b> · 回复 <b>${Math.round(healed)}</b> 气血`;
     renderInterlude();
-    dom.interludeScreen.classList.remove('is-hidden');
+    screenStack.pushModal('interlude', { base: 'hud' });
     game.flash = Math.max(game.flash, 0.2);
     game.flashColor = '#9fe8d3';
     AudioFX.level();
@@ -3689,9 +3950,7 @@
       dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
         card.addEventListener('click', () => chooseInterlude(Number(card.dataset.index)));
       });
-      return;
-    }
-    if (game.interludeStep === 'relic') {
+    } else if (game.interludeStep === 'relic') {
       dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
       dom.interludeGrid.innerHTML = game.interludeRelics.map((r, i) => relicCardHtml(r, i)).join('');
       dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
@@ -3699,17 +3958,18 @@
       });
       const back = $('interlude-back');
       if (back) back.addEventListener('click', backInterlude);
-      return;
+    } else {
+      dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
+      dom.interludeGrid.classList.toggle('four', game.interludeUpgrades.length === 4);
+      dom.interludeGrid.innerHTML = game.interludeUpgrades.map((u, i) => upgradeCardHtml(u, i, { reward: true, kind: 'upgrade' })).join('');
+      setInterludeDaoji(true);
+      dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
+        card.addEventListener('click', () => pickInterludeUpgrade(Number(card.dataset.index)));
+      });
+      const back = $('interlude-back');
+      if (back) back.addEventListener('click', backInterlude);
     }
-    dom.interludeHint.innerHTML = '<button id="interlude-back" class="ghost-button tiny" type="button">← 返回</button>';
-    dom.interludeGrid.classList.toggle('four', game.interludeUpgrades.length === 4);
-    dom.interludeGrid.innerHTML = game.interludeUpgrades.map((u, i) => upgradeCardHtml(u, i, { reward: true, kind: 'upgrade' })).join('');
-    setInterludeDaoji(true);
-    dom.interludeGrid.querySelectorAll('.reward-card').forEach((card) => {
-      card.addEventListener('click', () => pickInterludeUpgrade(Number(card.dataset.index)));
-    });
-    const back = $('interlude-back');
-    if (back) back.addEventListener('click', backInterlude);
+    screenStack.ensureModalFocus('interlude');
   }
 
   function chooseInterlude(i) {
@@ -3776,8 +4036,8 @@
   }
 
   function finishInterlude() {
-    dom.interludeScreen.classList.add('is-hidden');
     game.interludeStep = 'root';
+    screenStack.setBase('hud', { restoreFocus: false });
     startChapter(game.chapterIndex + 1);
     addEffect('portal', { x: game.player.x, y: game.player.y + 8, color: CLASS_DATA[game.cls].color, r: 26, life: 0.8 });
   }
@@ -4272,7 +4532,6 @@
 
   function restartRun() {
     clearEndDaoji();
-    dom.end.classList.add('is-hidden');
     startRun();
   }
 
@@ -4472,9 +4731,13 @@
 
   window.addEventListener('keydown', (e) => {
     setTouchMode(false);
+    if (screenStack.handleTabTrap(e)) return;
     const code = e.code;
     keys.add(code);
-    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) e.preventDefault();
+    const activeTag = e.target && e.target.tagName;
+    if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      if (!(code !== 'Space' && activeTag === 'INPUT')) e.preventDefault();
+    }
     if (e.repeat) return;
 
     if (isConfirmOpen()) {
@@ -4501,7 +4764,18 @@
       if (code === 'Digit1' || code === 'Numpad1') selectClass('sword');
       if (code === 'Digit2' || code === 'Numpad2') selectClass('talisman');
       if (code === 'Digit3' || code === 'Numpad3') selectClass('thunder');
-      if (code === 'Enter') { e.preventDefault(); startRun(); }
+      if (code === 'Enter') {
+        const active = document.activeElement;
+        const isMetaControl = active && (
+          active === dom.openUnlockBtn ||
+          active === dom.resetSave ||
+          (dom.diffRow && dom.diffRow.contains(active))
+        );
+        if (!isMetaControl) {
+          e.preventDefault();
+          startRun();
+        }
+      }
       return;
     }
     if (game.state === 'playing') {
@@ -4545,7 +4819,15 @@
       return;
     }
     if (game.state === 'over' || game.state === 'victory') {
-      if (code === 'Enter' || code === 'KeyR') { e.preventDefault(); restartRun(); }
+      if (code === 'KeyR') { e.preventDefault(); restartRun(); }
+      else if (code === 'Enter') {
+        const active = document.activeElement;
+        const isOtherEndAction = active && (active === dom.endDaojiBtn || active === dom.homeBtn);
+        if (!isOtherEndAction) {
+          e.preventDefault();
+          restartRun();
+        }
+      }
       if (code === 'Escape') goHome();
     }
   });
@@ -4763,6 +5045,7 @@
     setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
     renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
+    screenStack.ensureModalFocus('levelup');
     AudioFX.tone(520, 0.08, 'sine', 0.02);
     return true;
   }
@@ -4786,7 +5069,7 @@
     dom.luLevel.textContent = cnNum(game.level);
     setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
-    dom.levelup.classList.remove('is-hidden');
+    screenStack.pushModal('levelup', { base: 'hud' });
     renderDaojiPanel(dom.daojiLevelup, p, { syncHeight: true, grid: dom.upgradeGrid });
     if (!opts.silent) AudioFX.level();
   }
@@ -4815,9 +5098,9 @@
     if (stack >= u.max) return;
     const isCapstone = Array.isArray(u.tiers) && u.tiers.length > 0 && stack + 1 >= u.max;
     applyUpgradeEffect(u);
-    dom.levelup.classList.add('is-hidden');
     game.state = 'playing';
     syncViewportMode();
+    screenStack.popModal('levelup');
     showToast(`悟得 · ${u.name}${isCapstone ? '·圆满' : ''}`);
     updateHud();
   }
@@ -11702,6 +11985,7 @@
   syncAudioUI();
   game.state = 'title';
   syncViewportMode();
+  screenStack.setBase('title', { restoreFocus: false });
 
   const missingRenderers = rendererCoverage().missing;
   if (missingRenderers.length) {
@@ -12187,11 +12471,7 @@
     jumpChapter: (index) => {
       if (!game.player) resetRun(game.cls);
       game.state = 'playing';
-      dom.start.classList.add('is-hidden');
-      dom.end.classList.add('is-hidden');
-      dom.interludeScreen.classList.add('is-hidden');
-      dom.starterScreen.classList.add('is-hidden');
-      dom.hud.classList.remove('is-hidden');
+      screenStack.setBase('hud', { restoreFocus: false });
       startChapter(clamp(index, 0, CHAPTERS.length - 1));
     },
     grantRelic: (id) => acquireRelic(id),

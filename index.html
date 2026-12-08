@@ -81,7 +81,7 @@
         </div>
       </div>
 
-      <div id="toast" class="toast"></div>
+      <div id="toast" class="toast" role="status" aria-live="polite"></div>
       <div id="banner" class="banner">
         <small></small>
         <b></b>
@@ -235,11 +235,11 @@
     </section>
 
     <!-- ================= 传家宝 ================= -->
-    <section id="starter-screen" class="overlay starter-screen is-hidden">
+    <section id="starter-screen" class="overlay starter-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="starter-title">
       <div class="modal starter-modal">
         <div class="modal-head">
           <small>山门遗泽</small>
-          <h2>传 家 宝</h2>
+          <h2 id="starter-title">传 家 宝</h2>
           <p>择一件祖师遗物，随你踏入墨境。</p>
         </div>
         <div id="starter-grid" class="starter-grid"></div>
@@ -251,11 +251,11 @@
     </section>
 
     <!-- ================= 劫余 ================= -->
-    <section id="interlude-screen" class="overlay interlude-screen is-hidden">
+    <section id="interlude-screen" class="overlay interlude-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="interlude-title">
       <div class="modal interlude-modal">
         <div class="modal-head">
           <small>劫数已过 · 前路未明</small>
-          <h2>劫 余</h2>
+          <h2 id="interlude-title">劫 余</h2>
           <p id="interlude-copy">本章已清</p>
         </div>
         <div class="modal-tabs is-hidden" id="interlude-tabs" role="tablist" aria-label="劫余视图">
@@ -271,11 +271,11 @@
     </section>
 
     <!-- ================= 升级悟道 ================= -->
-    <section id="levelup-screen" class="overlay levelup-screen is-hidden">
+    <section id="levelup-screen" class="overlay levelup-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="levelup-title">
       <div class="modal levelup-modal">
         <div class="modal-head">
           <small>境界突破</small>
-          <h2>悟 道</h2>
+          <h2 id="levelup-title">悟 道</h2>
           <p>第 <b id="lu-level">二</b> 重 · 择一门机缘</p>
         </div>
         <div class="modal-tabs" id="levelup-tabs" role="tablist" aria-label="悟道视图">
@@ -294,11 +294,11 @@
     </section>
 
     <!-- ================= 暂停 ================= -->
-    <section id="pause-screen" class="overlay pause-screen is-hidden">
+    <section id="pause-screen" class="overlay pause-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="pause-title">
       <div class="modal pause-modal">
         <div class="modal-head compact">
           <small>尘缘暂歇</small>
-          <h2>静 心</h2>
+          <h2 id="pause-title">静 心</h2>
           <p>山风入袖，且缓一口气。</p>
         </div>
         <div class="pause-body" id="pause-body">
@@ -324,7 +324,7 @@
     </section>
 
     <!-- ================= 结算 ================= -->
-    <section id="end-screen" class="overlay end-screen is-hidden">
+    <section id="end-screen" class="overlay end-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
       <div class="modal end-modal">
         <div class="end-emblem" id="end-emblem">陨</div>
         <div class="modal-head">
@@ -376,6 +376,6 @@
 
   <p class="page-foot">WASD 移动 · 自动出招 · 空格闪避 · Q 功法 · ESC 暂停</p>
 
-  <script src="game.js?v=20261207-2"></script>
+  <script src="game.js?v=20261208-1"></script>
 </body>
 </html>
