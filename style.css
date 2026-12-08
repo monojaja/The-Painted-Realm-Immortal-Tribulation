@@ -1913,7 +1913,7 @@ body.is-playing .touch-zone {
 .pause-col {
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   min-width: 0;
 }
 .pause-actions { display: flex; flex-direction: column; align-items: center; gap: .7em; }
@@ -2979,7 +2979,8 @@ body.is-playing .touch-zone {
 
 @media (max-width: 980px) {
   .pause-body { grid-template-columns: 1fr; height: auto; }
-  .pause-body .daoji { max-height: 52vh; }
+  .pause-body .daoji { max-height: 52vh; overflow-y: auto; }
+  .pause-body .daoji-scroll { flex: none; overflow: visible; }
 }
 
 @media (max-width: 900px) {
@@ -3088,7 +3089,7 @@ body.is-playing .touch-zone {
     grid-template-columns: 1fr;
     height: auto;
   }
-  .pause-body .daoji { max-height: 62vh; }
+  .pause-body .daoji { max-height: 54dvh; overflow-y: auto; }
   .reward-card { min-height: 0; padding: 14px 15px; }
   .reward-card .upgrade-desc { font-size: 13px; }
   .relic-bar { top: 10.6%; }
@@ -3104,6 +3105,33 @@ body.is-playing .touch-zone {
   .end-actions { flex-wrap: wrap; }
   .end-actions .ink-button,
   .end-actions .ghost-button { flex: 1 1 0; min-width: 7.5em; }
+}
+
+@media (max-width: 640px) {
+  .daoji-grid,
+  .daoji-other-grid {
+    grid-template-columns: 1fr;
+  }
+  .daoji-stat {
+    flex-wrap: wrap;
+    row-gap: .16em;
+  }
+  .daoji-stat-value {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .daoji-stat-base {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .daoji-other {
+    min-width: 0;
+    flex-wrap: wrap;
+  }
 }
 
 @media (max-height: 540px) {
@@ -3134,6 +3162,109 @@ body.is-playing .touch-zone {
     margin-bottom: -.95em;
     padding: .7em 0 .95em;
     background: linear-gradient(180deg, rgba(6, 11, 10, 0), rgba(6, 11, 10, .96) 26%, rgba(6, 11, 10, .99));
+  }
+}
+
+@media (max-height: 610px) and (min-width: 641px) {
+  .pause-modal {
+    display: flex;
+    flex-direction: column;
+    width: min(94%, 860px);
+    max-height: calc(100dvh - 24px - var(--safe-top) - var(--safe-bottom));
+    padding: .85em 1.2em;
+    overflow: hidden;
+  }
+  .pause-modal .modal-head.compact { flex: none; }
+  .pause-modal .modal-head.compact small { margin-bottom: .2em; }
+  .pause-modal .modal-head.compact h2 { font-size: 1.55em; }
+  .pause-modal .modal-head.compact p { display: none; }
+  .pause-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+    grid-template-columns: minmax(220px, .88fr) minmax(0, 1.35fr);
+    gap: .95em;
+    align-items: stretch;
+    margin-top: .7em;
+  }
+  .pause-col {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+  .pause-actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45em;
+  }
+  .pause-actions #resume-btn { grid-column: 1 / -1; }
+  .pause-actions .ink-button.small,
+  .pause-actions .ghost-button {
+    padding: .56em .7em;
+    font-size: .88em;
+  }
+  .pause-audio {
+    margin-top: .55em;
+    padding: .5em .7em;
+    gap: .42em;
+  }
+  .pause-mute-btn { padding: .36em .65em; }
+  .pause-tip { margin-top: .5em; }
+  .pause-body .daoji {
+    height: 100%;
+    max-height: none;
+    min-height: 0;
+    overflow-y: auto;
+    padding: .75em .85em;
+  }
+  .pause-body .daoji-scroll {
+    flex: none;
+    overflow: visible;
+  }
+  .pause-body .daoji-stat {
+    flex-wrap: wrap;
+    row-gap: .16em;
+  }
+  .pause-body .daoji-stat-value,
+  .pause-body .daoji-stat-base {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
+@media (max-height: 540px) and (max-width: 640px) {
+  .pause-modal {
+    max-height: 94dvh;
+    overflow-y: auto;
+    padding: .85em 1em;
+  }
+  .pause-modal .modal-head.compact p { display: none; }
+  .pause-body {
+    gap: .8em;
+    margin-top: .7em;
+  }
+  .pause-col { display: contents; }
+  .pause-actions {
+    position: sticky;
+    top: -.85em;
+    z-index: 2;
+    order: 1;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .45em;
+    margin: -.85em -.2em 0;
+    padding: .85em .2em .55em;
+    background: linear-gradient(180deg, rgba(6, 11, 10, .99) 74%, rgba(6, 11, 10, 0));
+  }
+  .pause-actions #resume-btn { grid-column: 1 / -1; }
+  .pause-audio { order: 2; margin-top: 0; }
+  .pause-tip { order: 3; margin-top: 0; }
+  .pause-body .daoji {
+    order: 4;
+    max-height: none;
+    overflow: visible;
   }
 }
 
