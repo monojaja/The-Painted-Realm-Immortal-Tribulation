@@ -2032,6 +2032,35 @@
   let toastTimeout = null;
   let metaMsgTimer = null;
   let lastRelicSig = '';
+  let hudCache = createHudCache();
+  let skillChipCache = new WeakMap();
+
+  function createHudCache() {
+    return {
+      timer: null,
+      kills: null,
+      stageName: null,
+      stageSub: null,
+      hpWidth: null,
+      shieldWidth: null,
+      hasShield: null,
+      hpText: null,
+      hpTextIsHtml: null,
+      xpWidth: null,
+      levelText: null,
+      lowHp: null,
+      bossActive: null,
+      bossName: null,
+      bossWidth: null,
+      bossPct: null
+    };
+  }
+
+  /** Reset HUD dirty-check snapshots when starting/resetting a run or returning home. */
+  function resetHudCache() {
+    hudCache = createHudCache();
+    skillChipCache = new WeakMap();
+  }
 
   /* ============================================================
      ATTRIBUTION
@@ -3002,6 +3031,7 @@
     dom.hud.classList.remove('low-hp');
     closeRelicPopover();
     renderRelicBar(true);
+    resetHudCache();
     updateHud();
   }
 
@@ -3132,6 +3162,7 @@
       game.pendingXp = 0;
       gainXp(amount);
     }
+    resetHudCache();
     updateHud();
   }
 
@@ -3171,6 +3202,7 @@
     dom.starterScreen.classList.add('is-hidden');
     dom.start.classList.remove('is-hidden');
     dom.bossWrap.classList.add('is-hidden');
+    resetHudCache();
     renderMetaUI();
   }
 
@@ -4564,16 +4596,30 @@
      HUD
      ============================================================ */
   function updateSkillChipHud(chipEl, cdFillEl, cdTextEl, cd, cdMax, precise = false) {
-    const ratio = cd > 0 && cdMax > 0 ? clamp(cd / cdMax, 0, 1) : 0;
-    if (cdFillEl) cdFillEl.style.height = (ratio * 100) + '%';
-    if (cdTextEl) {
-      cdTextEl.textContent = cd > 0
-        ? (precise ? cd.toFixed(1) : (cd < 1 ? cd.toFixed(1) : Math.ceil(cd))) + 's'
-        : '';
+    const key = chipEl || cdTextEl || cdFillEl;
+    let cache = key ? skillChipCache.get(key) : null;
+    if (!cache) {
+      cache = { height: null, text: null, cooling: null };
+      if (key) skillChipCache.set(key, cache);
     }
-    if (chipEl) {
-      chipEl.classList.toggle('cooling', cd > 0);
-      chipEl.classList.toggle('ready', cd <= 0);
+    const isCooling = cd > 0;
+    const ratio = isCooling && cdMax > 0 ? clamp(cd / cdMax, 0, 1) : 0;
+    const heightStr = +(ratio * 100).toFixed(2) + '%';
+    if (cdFillEl && heightStr !== cache.height) {
+      cdFillEl.style.height = heightStr;
+      cache.height = heightStr;
+    }
+    const textStr = isCooling
+      ? (precise ? cd.toFixed(1) : (cd < 1 ? cd.toFixed(1) : Math.ceil(cd))) + 's'
+      : '';
+    if (cdTextEl && textStr !== cache.text) {
+      cdTextEl.textContent = textStr;
+      cache.text = textStr;
+    }
+    if (chipEl && isCooling !== cache.cooling) {
+      chipEl.classList.toggle('cooling', isCooling);
+      chipEl.classList.toggle('ready', !isCooling);
+      cache.cooling = isCooling;
     }
   }
 
@@ -4581,10 +4627,26 @@
     const p = game.player;
     if (!p) return;
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
-    dom.timer.textContent = formatTime(game.chapterTime);
-    dom.kills.textContent = String(game.kills);
-    dom.stageName.textContent = `${chapter.numeral} · ${chapter.name}`;
-    dom.stageSub.textContent = (chapter.stages[game.stageIndex] || chapter.stages[0]).name;
+    const timerStr = formatTime(game.chapterTime);
+    if (timerStr !== hudCache.timer) {
+      dom.timer.textContent = timerStr;
+      hudCache.timer = timerStr;
+    }
+    const killsStr = String(game.kills);
+    if (killsStr !== hudCache.kills) {
+      dom.kills.textContent = killsStr;
+      hudCache.kills = killsStr;
+    }
+    const stageNameStr = `${chapter.numeral} · ${chapter.name}`;
+    if (stageNameStr !== hudCache.stageName) {
+      dom.stageName.textContent = stageNameStr;
+      hudCache.stageName = stageNameStr;
+    }
+    const stageSubStr = (chapter.stages[game.stageIndex] || chapter.stages[0]).name;
+    if (stageSubStr !== hudCache.stageSub) {
+      dom.stageSub.textContent = stageSubStr;
+      hudCache.stageSub = stageSubStr;
+    }
     renderRelicBar();
     const hpCur = Math.max(0, Math.ceil(p.hp));
     const hpMax = Math.max(1, Math.ceil(p.maxHp));
@@ -4593,30 +4655,71 @@
     const totalCap = hasShield ? Math.max(1, p.maxHp, p.hp + p.shield) : Math.max(1, p.maxHp);
     const hpPct = clamp((p.hp / totalCap) * 100, 0, 100);
     const shieldPct = hasShield ? clamp((p.shield / totalCap) * 100, 0, 100 - hpPct) : 0;
-    dom.hpFill.style.width = hpPct + '%';
-    if (dom.shieldFill) dom.shieldFill.style.width = shieldPct + '%';
-    if (dom.hpMeter) dom.hpMeter.classList.toggle('has-shield', hasShield);
-    if (hasShield) {
-      dom.hpText.innerHTML = `${hpCur} / ${hpMax}<span class="hp-shield-tag"> (+${shieldCur})</span>`;
-    } else {
-      dom.hpText.textContent = `${hpCur} / ${hpMax}`;
+    const hpWidth = +hpPct.toFixed(2) + '%';
+    if (hpWidth !== hudCache.hpWidth) {
+      dom.hpFill.style.width = hpWidth;
+      hudCache.hpWidth = hpWidth;
     }
-    dom.xpFill.style.width = clamp((game.xp / game.xpNext) * 100, 0, 100) + '%';
-    dom.levelText.textContent = cnNum(game.level) + '重';
-    dom.hud.classList.toggle('low-hp', p.hp / p.maxHp <= 0.28);
+    const shieldWidth = +shieldPct.toFixed(2) + '%';
+    if (dom.shieldFill && shieldWidth !== hudCache.shieldWidth) {
+      dom.shieldFill.style.width = shieldWidth;
+      hudCache.shieldWidth = shieldWidth;
+    }
+    if (dom.hpMeter && hasShield !== hudCache.hasShield) {
+      dom.hpMeter.classList.toggle('has-shield', hasShield);
+      hudCache.hasShield = hasShield;
+    }
+    const hpTextVal = hasShield
+      ? `${hpCur} / ${hpMax}<span class="hp-shield-tag"> (+${shieldCur})</span>`
+      : `${hpCur} / ${hpMax}`;
+    if (hpTextVal !== hudCache.hpText || hasShield !== hudCache.hpTextIsHtml) {
+      if (hasShield) dom.hpText.innerHTML = hpTextVal;
+      else dom.hpText.textContent = hpTextVal;
+      hudCache.hpText = hpTextVal;
+      hudCache.hpTextIsHtml = hasShield;
+    }
+    const xpWidth = +clamp((game.xp / Math.max(1, game.xpNext)) * 100, 0, 100).toFixed(2) + '%';
+    if (xpWidth !== hudCache.xpWidth) {
+      dom.xpFill.style.width = xpWidth;
+      hudCache.xpWidth = xpWidth;
+    }
+    const levelStr = cnNum(game.level) + '重';
+    if (levelStr !== hudCache.levelText) {
+      dom.levelText.textContent = levelStr;
+      hudCache.levelText = levelStr;
+    }
+    const isLowHp = p.hp / p.maxHp <= 0.28;
+    if (isLowHp !== hudCache.lowHp) {
+      dom.hud.classList.toggle('low-hp', isLowHp);
+      hudCache.lowHp = isLowHp;
+    }
 
     updateSkillChipHud(dom.artChip, dom.artCdFill, dom.artCdText, p.skillCd, p.skillMax, false);
     updateSkillChipHud(dom.dashChip, dom.dashCdFill, dom.dashCdText, p.dashCd, p.dashCdMax, true);
 
     const wasBossHidden = dom.bossWrap.classList.contains('is-hidden');
-    if (game.boss && !game.boss.dead) {
-      dom.bossWrap.classList.remove('is-hidden');
-      dom.bossName.textContent = game.boss.name || '妖王';
+    const bossActive = !!(game.boss && !game.boss.dead);
+    if (bossActive !== hudCache.bossActive) {
+      dom.bossWrap.classList.toggle('is-hidden', !bossActive);
+      hudCache.bossActive = bossActive;
+    }
+    if (bossActive) {
+      const bName = game.boss.name || '妖王';
+      if (bName !== hudCache.bossName) {
+        dom.bossName.textContent = bName;
+        hudCache.bossName = bName;
+      }
       const pct = clamp(game.boss.hp / game.boss.maxHp, 0, 1);
-      dom.bossFill.style.width = pct * 100 + '%';
-      dom.bossPct.textContent = Math.ceil(pct * 100) + '%';
-    } else {
-      dom.bossWrap.classList.add('is-hidden');
+      const bossWidth = +(pct * 100).toFixed(2) + '%';
+      if (bossWidth !== hudCache.bossWidth) {
+        dom.bossFill.style.width = bossWidth;
+        hudCache.bossWidth = bossWidth;
+      }
+      const bossPctStr = Math.ceil(pct * 100) + '%';
+      if (bossPctStr !== hudCache.bossPct) {
+        dom.bossPct.textContent = bossPctStr;
+        hudCache.bossPct = bossPctStr;
+      }
     }
     if (activeRelicId && wasBossHidden !== dom.bossWrap.classList.contains('is-hidden') && dom.relicBar) {
       const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
@@ -5518,6 +5621,7 @@
     spawnParticles(e.x, e.y, '#f1d59b', final ? 60 : 44, 150, 3, 1.4, { drag: 1.1, glow: true });
     spawnParticles(e.x, e.y, '#c95d48', final ? 36 : 26, 110, 2.6, 1.1, { drag: 1.4 });
     dom.bossWrap.classList.add('is-hidden');
+    hudCache.bossActive = false;
     if (final) {
       game.chapterCleared = CHAPTERS.length;
       pendingVictory(e);
@@ -5534,6 +5638,7 @@
     showBanner('天劫已渡', '长生路启');
     AudioFX.level();
     dom.bossWrap.classList.add('is-hidden');
+    hudCache.bossActive = false;
   }
 
   function checkBossPhase(e) {
@@ -6125,6 +6230,7 @@
     boss.damage = chapter.bossDamage * diff.dmg;
     if (BOSS_DEFS[boss.type]) initBossActionTimers(boss, BOSS_DEFS[boss.type]);
     dom.bossName.textContent = chapter.bossName;
+    hudCache.bossName = chapter.bossName;
     showBanner('妖王降世', chapter.bossName);
     const last = game.chapterIndex >= CHAPTERS.length - 1;
     showToast(chapter.bossIntro || (last ? '击破妖王 · 方可问取长生' : '击破妖王 · 方可继续前行'));
