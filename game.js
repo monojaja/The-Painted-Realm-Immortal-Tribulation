@@ -249,6 +249,7 @@
     metaMsg: $('meta-msg'),
     resetSave: $('reset-save'),
     unlockScreen: $('unlock-screen'),
+    unlockModal: $('unlock-modal'),
     unlockCloseBtn: $('unlock-close-btn'),
     unlockDaoValue: $('unlock-dao-value'),
     unlockMsg: $('unlock-msg'),
@@ -3476,6 +3477,8 @@
     if (dom.unlockMsg) dom.unlockMsg.textContent = '';
     renderUnlockModal();
     dom.unlockScreen.classList.remove('is-hidden');
+    if (dom.unlockModal) dom.unlockModal.scrollTop = 0;
+    syncViewportMode();
     const firstAffordable = dom.unlockGrid ? dom.unlockGrid.querySelector('.unlock-card.is-affordable') : null;
     const focusTarget = firstAffordable || dom.unlockCloseBtn;
     if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
@@ -3484,6 +3487,7 @@
   function closeUnlockModal() {
     if (!isUnlockOpen()) return false;
     dom.unlockScreen.classList.add('is-hidden');
+    syncViewportMode();
     if (unlockOpener && typeof unlockOpener.focus === 'function' && document.contains(unlockOpener)) {
       unlockOpener.focus();
     }
@@ -3495,6 +3499,7 @@
   const coarsePointerMq = window.matchMedia ? window.matchMedia('(pointer: coarse)') : null;
   let isTouchMode = !!(coarsePointerMq && coarsePointerMq.matches)
     || (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0);
+  let savedModalScrollY = 0;
 
   /** Update input-mode class (`is-touch`) on body so keyboard hints adapt cleanly. */
   function setTouchMode(enabled) {
@@ -3502,16 +3507,37 @@
     document.body.classList.toggle('is-touch', isTouchMode);
   }
 
-  /** Sync viewport layout classes (`is-playing`, `is-portrait-battle`, `is-mobile-scroll`, `is-touch`). */
+  /** Sync viewport layout classes (`is-playing`, `is-portrait-battle`, `is-mobile-scroll`, `is-modal-open`, `is-touch`). */
   function syncViewportMode() {
     const isPlaying = game.state === 'playing';
     const isNarrowOrShort = mobileViewportMq ? mobileViewportMq.matches : (window.innerWidth <= 900 || window.innerHeight <= 610);
     const isPortraitBattle = isPlaying && window.innerHeight > window.innerWidth;
+    const isModalOpen = isUnlockOpen()
+      || isConfirmOpen()
+      || game.state === 'starter'
+      || game.state === 'paused'
+      || game.state === 'levelup'
+      || game.state === 'interlude'
+      || game.state === 'over'
+      || game.state === 'victory';
+    const wasModalOpen = document.body.classList.contains('is-modal-open');
+    if (isModalOpen && !wasModalOpen && !isPlaying) {
+      savedModalScrollY = window.scrollY || window.pageYOffset || 0;
+    }
     document.documentElement.classList.toggle('is-playing', isPlaying);
     document.body.classList.toggle('is-playing', isPlaying);
     document.body.classList.toggle('is-portrait-battle', isPortraitBattle);
-    document.body.classList.toggle('is-mobile-scroll', game.state === 'title' && isNarrowOrShort);
+    document.body.classList.toggle('is-mobile-scroll', game.state === 'title' && isNarrowOrShort && !isModalOpen);
+    document.documentElement.classList.toggle('is-modal-open', isModalOpen);
+    document.body.classList.toggle('is-modal-open', isModalOpen);
     document.body.classList.toggle('is-touch', isTouchMode);
+    if (!isModalOpen && wasModalOpen) {
+      const restoreY = game.state === 'title' ? savedModalScrollY : 0;
+      savedModalScrollY = 0;
+      if (restoreY > 0 && typeof window.scrollTo === 'function') {
+        window.scrollTo(0, restoreY);
+      }
+    }
     if (!isPlaying) {
       resetJoystick();
       closeRelicPopover();
@@ -3548,6 +3574,7 @@
       opener
     };
     dom.confirmScreen.classList.remove('is-hidden');
+    syncViewportMode();
     const focusTarget = danger ? dom.confirmCancelBtn : dom.confirmOkBtn;
     if (focusTarget && typeof focusTarget.focus === 'function') focusTarget.focus();
   }
@@ -3557,6 +3584,7 @@
     const state = confirmState;
     confirmState = null;
     dom.confirmScreen.classList.add('is-hidden');
+    syncViewportMode();
     if (state && state.opener && typeof state.opener.focus === 'function' && document.contains(state.opener)) {
       state.opener.focus();
     }
