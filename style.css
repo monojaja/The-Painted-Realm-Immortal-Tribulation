@@ -1,4 +1,5 @@
 :root {
+  color-scheme: dark;
   --ink-950: #070c0b;
   --ink-900: #0a1110;
   --ink-850: #0e1715;
@@ -346,6 +347,7 @@ body.is-playing .touch-zone {
   color: var(--gold-soft);
   font-family: var(--font-song);
   font-size: 1.55em;
+  font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
   line-height: 1;
 }
@@ -361,7 +363,7 @@ body.is-playing .touch-zone {
   font-size: .86em;
   cursor: pointer;
   touch-action: none;
-  transition: .2s ease;
+  transition: border-color .2s ease, color .2s ease, transform .2s ease;
 }
 .icon-btn:hover { border-color: rgba(216, 176, 106, .62); color: var(--gold-soft); }
 .icon-btn:active { transform: scale(.93); }
@@ -480,12 +482,13 @@ body.is-playing .touch-zone {
 }
 .meter-row { display: flex; align-items: center; gap: .7em; }
 .meter-label {
-  width: 2.5em;
+  width: 2.8em;
   flex: none;
-  color: var(--text-secondary);
+  color: rgba(238, 227, 203, .9);
   font-family: var(--font-kai);
-  font-size: .82em;
+  font-size: max(.86em, 11.5px);
   letter-spacing: .14em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .9);
 }
 .meter {
   position: relative;
@@ -540,13 +543,14 @@ body.is-playing .touch-zone {
 .meter-value {
   flex: none;
   min-width: 5.6em;
-  color: var(--text-secondary);
+  color: rgba(238, 227, 203, .92);
   font-family: var(--font-song);
-  font-size: .78em;
+  font-size: max(.84em, 11.5px);
   font-weight: 400;
   text-align: right;
   font-variant-numeric: tabular-nums;
   letter-spacing: .04em;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .9);
   white-space: nowrap;
 }
 .hp-shield-tag {
@@ -674,6 +678,7 @@ body.is-playing .touch-zone {
   color: #b9f3df;
 }
 .skill-chip.cooling > em { opacity: 1; }
+.skill-chip > em:empty { display: none; }
 .skill-chip.cooling .chip-icon { opacity: .62; filter: saturate(.65); }
 .skill-chip.cooling .chip-copy small { opacity: .18; }
 .art-chip.ready { animation: chip-ready 1.8s ease-in-out infinite; }
@@ -864,7 +869,7 @@ body.is-playing .touch-zone {
   font-size: max(.8em, 12px);
   letter-spacing: .16em;
   cursor: pointer;
-  transition: .18s ease;
+  transition: border-color .18s ease, color .18s ease, background .18s ease, opacity .18s ease;
 }
 .reroll-btn:hover:not(:disabled) {
   border-color: var(--border-gold-strong);
@@ -897,7 +902,7 @@ body.is-playing .touch-zone {
   font-size: max(.84em, 12px);
   letter-spacing: .16em;
   cursor: pointer;
-  transition: .18s ease;
+  transition: border-color .18s ease, background .18s ease, color .18s ease, box-shadow .18s ease;
 }
 .modal-tab:hover { color: var(--text-primary); }
 .modal-tab.is-active {
@@ -929,7 +934,7 @@ body.is-playing .touch-zone {
   letter-spacing: .2em;
   cursor: pointer;
   overflow: hidden;
-  transition: .22s ease;
+  transition: border-color .22s ease, box-shadow .22s ease, transform .22s ease;
   box-shadow: 0 8px 30px rgba(86, 27, 21, .25), inset 0 0 0 1px rgba(255, 233, 203, .07);
 }
 .ink-button::before {
@@ -937,7 +942,7 @@ body.is-playing .touch-zone {
   position: absolute;
   inset: 3px;
   border: 1px solid rgba(255, 234, 199, .12);
-  transition: .22s ease;
+  transition: inset .22s ease, border-color .22s ease;
 }
 .ink-button:hover {
   border-color: rgba(241, 213, 155, .9);
@@ -970,7 +975,7 @@ body.is-playing .touch-zone {
   font-size: max(.86em, 12px);
   letter-spacing: .15em;
   cursor: pointer;
-  transition: .2s ease;
+  transition: color .2s ease, border-color .2s ease, background .2s ease;
 }
 .ghost-button:hover { color: var(--text-primary); border-color: var(--border-gold-strong); background: rgba(216, 176, 106, .08); }
 .ghost-button:focus-visible { outline: 1px solid var(--border-gold-strong); outline-offset: 2px; }
@@ -1324,7 +1329,7 @@ body.is-playing .touch-zone {
   letter-spacing: .12em;
   opacity: 0;
   transform: translateY(-100%);
-  transition: .24s ease;
+  transition: opacity .24s ease, transform .24s ease;
 }
 .class-card.is-active .pick-mark { opacity: 1; transform: translateY(0); }
 
@@ -1528,6 +1533,7 @@ body.is-playing .touch-zone {
   font-family: var(--font-song);
   font-size: max(.84em, 12.5px);
   font-weight: 600;
+  font-variant-numeric: tabular-nums;
   letter-spacing: .01em;
   white-space: nowrap;
 }
@@ -1535,6 +1541,7 @@ body.is-playing .touch-zone {
   margin-left: auto;
   color: var(--text-muted);
   font-size: max(.68em, 11px);
+  font-variant-numeric: tabular-nums;
   letter-spacing: .01em;
   white-space: nowrap;
 }
@@ -1699,7 +1706,7 @@ body.is-playing .touch-zone {
   background: linear-gradient(155deg, rgba(18, 34, 29, .95), rgba(7, 13, 11, .97));
   cursor: pointer;
   overflow: hidden;
-  transition: .2s ease;
+  transition: transform .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .upgrade-card::before {
   content: "";
@@ -1810,7 +1817,7 @@ body.is-playing .touch-zone {
   border-radius: 50%;
   border: 1px solid rgba(232, 221, 195, .38);
   background: transparent;
-  transition: .2s ease;
+  transition: background .2s ease, border-color .2s ease, box-shadow .2s ease;
 }
 .upgrade-pips i.filled { background: rgba(143, 226, 201, .86); border-color: rgba(143, 226, 201, .86); }
 .upgrade-pips i.next { border-color: var(--gold-soft); box-shadow: 0 0 8px rgba(241, 213, 155, .42); }
@@ -2073,6 +2080,7 @@ body.is-playing .touch-zone {
   font-family: var(--font-song);
   font-size: 1.25em;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   letter-spacing: .04em;
 }
 .end-stats > div:last-child b { font-family: var(--font-kai); font-size: 1em; letter-spacing: .08em; }
@@ -2082,9 +2090,9 @@ body.is-playing .touch-zone {
 .corner-mark {
   position: absolute;
   z-index: 8;
-  color: rgba(216, 176, 106, .13);
+  color: rgba(216, 176, 106, .48);
   font-family: var(--font-kai);
-  font-size: clamp(10px, .72vw, 12px);
+  font-size: clamp(11px, .82vw, 13px);
   pointer-events: none;
 }
 .corner-mark.tl { left: 1.4%; bottom: 1.8%; }
@@ -2102,14 +2110,15 @@ body.is-playing .touch-zone {
    Chapters · Relics · Interlude · Meta
    ============================================================ */
 .stage-clock small {
-  color: rgba(232, 221, 195, .76);
+  color: rgba(238, 227, 203, .9);
   font-family: var(--font-kai);
-  font-size: .6em;
-  letter-spacing: .32em;
-  line-height: 1;
+  font-size: max(.76em, 11px);
+  letter-spacing: .24em;
+  line-height: 1.05;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, .9);
   white-space: nowrap;
 }
-.stage-clock span { font-size: .78em; }
+.stage-clock span { font-size: max(.82em, 11px); }
 .stage-clock strong { font-size: 1.5em; }
 .boss-wrap { top: 14.6%; }
 
@@ -2251,6 +2260,7 @@ body.is-playing .touch-zone {
   color: var(--gold-soft);
   font-family: var(--font-song);
   font-size: 16px;
+  font-variant-numeric: tabular-nums;
   line-height: 1;
   letter-spacing: .04em;
 }
@@ -2288,7 +2298,7 @@ body.is-playing .touch-zone {
   letter-spacing: .1em;
   cursor: pointer;
   white-space: nowrap;
-  transition: .18s ease;
+  transition: color .18s ease, background .18s ease, opacity .18s ease;
 }
 .diff-btn:last-child { border-right: 0; }
 .diff-btn:hover:not(:disabled) {
@@ -2323,7 +2333,7 @@ body.is-playing .touch-zone {
   font-size: 12px;
   letter-spacing: .14em;
   cursor: pointer;
-  transition: .2s ease;
+  transition: border-color .2s ease, background .2s ease, box-shadow .2s ease, color .2s ease;
 }
 .unlock-entry-btn:hover {
   border-color: var(--border-gold-strong);
@@ -2370,7 +2380,7 @@ body.is-playing .touch-zone {
   font-size: 12px;
   letter-spacing: .14em;
   cursor: pointer;
-  transition: .18s ease;
+  transition: color .18s ease, border-color .18s ease;
 }
 .save-reset:hover { color: #e88875; border-color: rgba(201, 93, 72, .35); }
 .meta-msg {
@@ -2417,7 +2427,7 @@ body.is-playing .touch-zone {
   line-height: 1;
   cursor: pointer;
   z-index: 2;
-  transition: .18s ease;
+  transition: color .18s ease, border-color .18s ease, background .18s ease;
 }
 .modal-close:hover,
 .modal-close:focus-visible {
@@ -2560,6 +2570,7 @@ body.is-playing .touch-zone {
   color: var(--gold-soft);
   font-family: var(--font-song);
   font-size: 17px;
+  font-variant-numeric: tabular-nums;
 }
 .unlock-desc {
   margin: 0;
@@ -2816,6 +2827,7 @@ body.is-playing .touch-zone {
   color: var(--gold-soft);
   font-family: var(--font-song);
   font-size: 1.48em;
+  font-variant-numeric: tabular-nums;
   letter-spacing: .02em;
 }
 .end-dao em {
