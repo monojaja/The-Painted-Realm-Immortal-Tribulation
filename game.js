@@ -371,6 +371,16 @@
       rerolls: 3,
       pityEvery: 3,
       rarityWeights: { common: 60, rare: 29, epic: 11 }
+    },
+    // 体修（磐岳宗）近战与罡气：罡气复用现有护盾；可校准数值集中于此。
+    body: {
+      shieldMax: 30,
+      punchShield: 3,
+      meleeRange: 120,
+      splashRadius: 36,
+      skillRadius: 190,
+      skillDamageMult: 2.4,
+      skillKnock: 16
     }
   };
   function deepFreeze(o) {
@@ -402,6 +412,13 @@
       robe: '#c8bdd8', robeDark: '#3a2c4e', sash: '#d8b06a',
       hp: 88, speed: 98, atk: 20, interval: 0.8, crit: 0.12,
       skill: '九霄雷狱', skillGlyph: '雷', skillMax: 9.5
+    },
+    body: {
+      name: '磐岳宗', tag: '体修', glyph: '拳',
+      color: '#e8c07a', light: '#fff3d6', deep: '#8a5a1f',
+      robe: '#d9c09a', robeDark: '#6b4a25', sash: '#8a3b2a',
+      hp: 140, speed: 103, atk: 20, interval: 0.5, crit: 0.12,
+      skill: '磐石镇岳', skillGlyph: '岳', skillMax: 9.5
     }
   };
 
@@ -2209,9 +2226,14 @@
       } else if (cls === 'talisman') {
         this.tone(520, 0.55, 'sine', 0.045, 260);
         this.tone(780, 0.4, 'triangle', 0.025, 300);
-      } else {
+      } else if (cls === 'thunder') {
         this.noise(0.32, 0.09, 1600);
         this.tone(130, 0.45, 'sawtooth', 0.05, 62);
+      } else if (cls === 'body') {
+        // 体修：低沉击地闷响，与雷修的高频噪声音色区分。
+        this.noise(0.42, 0.11, 300);
+        this.tone(96, 0.5, 'sine', 0.065, 48);
+        this.tone(184, 0.28, 'triangle', 0.035, 64);
       }
     },
     hurt() {
@@ -2895,6 +2917,7 @@
      ============================================================ */
   function makePlayer(clsKey) {
     const d = CLASS_DATA[clsKey];
+    const baseShieldMax = clsKey === 'body' ? BALANCE.body.shieldMax : 0;
     return {
       cls: clsKey, x: W / 2, y: 202, r: 7,
       hp: d.hp, maxHp: d.hp, speed: d.speed, baseSpeed: d.speed,
@@ -2908,7 +2931,7 @@
       frostOnHit: false, burnChance: 0, chain: 0, orbit: 0, orbitAngle: 0,
       pierce: 0, projSpeed: 330,
       skillCd: 0, skillMax: d.skillMax, skillPower: 1,
-      shield: 0, shieldMax: 0, shieldTimer: 0,
+      shield: 0, shieldMax: baseShieldMax, shieldTimer: 0,
       relics: [], relicIds: new Set(),
       relicBurn: false, relicChain: false, relicCritHeal: false, relicBossDamage: false,
       relicRevive: false, relicReviveUsed: false, shieldRegenBonus: false,
@@ -3346,7 +3369,9 @@
     dom.classGrid.querySelectorAll('.class-card').forEach((card) => {
       card.classList.toggle('is-active', card.dataset.class === clsKey);
     });
-    dom.chosenName.textContent = CLASS_DATA[clsKey].name;
+    dom.chosenName.textContent = clsKey === 'body'
+      ? `${CLASS_DATA[clsKey].name} · ${CLASS_DATA[clsKey].tag}`
+      : CLASS_DATA[clsKey].name;
   }
 
   function startRun() {
@@ -4269,6 +4294,7 @@
     const perSecond = (v) => Number(v || 0).toFixed(2) + ' 次/秒';
     const attackSpeed = 1 / Math.max(0.0001, p.attackInterval);
     const baseAttackSpeed = 1 / Math.max(0.0001, base.interval);
+    const baseShieldMax = base.shieldMax || (p.cls === 'body' ? BALANCE.body.shieldMax : 0);
     return [
       {
         id: 'hp', label: '气血',
@@ -4280,7 +4306,7 @@
       {
         id: 'shield', label: '护盾',
         text: `${Math.ceil(p.shield || 0)} / ${Math.ceil(p.shieldMax || 0)}`,
-        baseText: '0',
+        baseText: `${Math.ceil(baseShieldMax)}`,
         hint: '护盾会先于气血吸收伤害；脱战后自动回复。',
         raw: { current: p.shield || 0, max: p.shieldMax || 0 }
       },
@@ -4826,6 +4852,7 @@
       if (code === 'Digit1' || code === 'Numpad1') selectClass('sword');
       if (code === 'Digit2' || code === 'Numpad2') selectClass('talisman');
       if (code === 'Digit3' || code === 'Numpad3') selectClass('thunder');
+      if (code === 'Digit4' || code === 'Numpad4') selectClass('body');
       if (code === 'Enter') {
         const active = document.activeElement;
         const isMetaControl = active && (
@@ -6091,9 +6118,57 @@
 
   function attackTarget() {
     const p = game.player;
+    if (p.cls === 'body') return nearestEnemy(p.x, p.y, BALANCE.body.meleeRange);
     const boss = game.boss;
     if (boss && !boss.dead && dist(p.x, p.y, boss.x, boss.y) < 205) return boss;
     return nearestEnemy(p.x, p.y, 380);
+  }
+
+  // 体修普攻：贴身拳掌。命中主目标，并对目标周围造成小范围溅射；
+  // 每拳无论命中几个目标只积攒一次罡气（复用现有护盾字段）。
+  function bodyPunch(target) {
+    if (!target || target.dead) return;
+    const p = game.player;
+    const d = CLASS_DATA.body;
+    const roll = rollDamage(1);
+    const angle = Math.atan2(target.y - p.y, target.x - p.x);
+    const splashR = BALANCE.body.splashRadius * (p.areaMult || 1);
+    // 出拳残影与拳风
+    addEffect('ghost', {
+      x: p.x + Math.cos(angle) * 10, y: p.y - 2 + Math.sin(angle) * 6,
+      cls: 'body', facing: p.facing, alpha: 0.3, life: 0.2
+    });
+    addEffect('muzzle', {
+      x: p.x + Math.cos(angle) * 12, y: p.y - 1 + Math.sin(angle) * 8,
+      color: d.light, life: 0.16, angle
+    });
+    let hitAny = false;
+    const primaryHit = damageEnemy(target, roll.amount, {
+      crit: roll.crit, color: d.light, knock: 4, damageType: 'body'
+    });
+    if (primaryHit > 0) hitAny = true;
+    // 溅射：同次攻击的伤害，不触发额外机缘计数，同一目标不重复命中。
+    for (const e of game.enemies) {
+      if (e.dead || e === target) continue;
+      if (dist(e.x, e.y, target.x, target.y) <= splashR + e.r) {
+        const splashHit = damageEnemy(e, roll.amount, {
+          color: d.light, knock: 3, damageType: 'body',
+          noCapstone: true, noRelic: true, silentParticles: true
+        });
+        if (splashHit > 0) hitAny = true;
+      }
+    }
+    addEffect('ring', {
+      x: target.x, y: target.y, r0: 4, r1: splashR, color: d.light, life: 0.22, width: 1.5
+    });
+    spawnParticles(target.x, target.y, d.light, roll.crit ? 10 : 6, 80, 2, 0.3, { drag: 2.8, glow: true });
+    screenShake(roll.crit ? 2 : 0.8);
+    if (hitAny) {
+      p.shield = Math.min(p.shieldMax, p.shield + BALANCE.body.punchShield);
+      p.shieldMax = Math.max(p.shieldMax, p.shield);
+      p.shieldTimer = 6;
+      AudioFX.noise(0.05, 0.022, 480);
+    }
   }
 
   function doBasicAttack() {
@@ -6107,6 +6182,7 @@
     const fire = (t, angle, opts) => {
       if (p.cls === 'sword') fireSword(t, { ...(angle == null ? {} : { angle }), ...opts });
       else if (p.cls === 'talisman') fireTalisman(t);
+      else if (p.cls === 'body') bodyPunch(t);
       else thunderStrike(t);
     };
     fire(target);
@@ -6235,6 +6311,40 @@
       addEffect('frostburst', { x: p.x, y: p.y, r: radius, color: d.light, life: 0.55 });
       spawnParticles(p.x, p.y, '#d9f3ff', 40, 150, 2.4, 0.8, { drag: 1.8, glow: true });
       showToast('霜天冻地 · 寒域凝形');
+    } else if (p.cls === 'body') {
+      // 磐石镇岳：自身周围震地冲击，击退非首领并回满罡气。
+      const radius = BALANCE.body.skillRadius * (p.areaMult || 1);
+      const baseDamage = p.atk * p.damageMult * p.skillPower * BALANCE.body.skillDamageMult;
+      for (const e of game.enemies) {
+        if (e.dead || dist(e.x, e.y, p.x, p.y) > radius + e.r) continue;
+        const crit = Math.random() < p.critChance + (p.capSkillCrit ? 0.15 : 0);
+        damageEnemy(e, baseDamage * (crit ? p.critMult : 1), {
+          crit, color: d.light, knock: BALANCE.body.skillKnock, damageType: 'body'
+        });
+      }
+      p.shield = p.shieldMax;
+      addEffect('nova', { x: p.x, y: p.y, r: radius, color: d.light, life: 0.6 });
+      addEffect('ring', { x: p.x, y: p.y, r0: 12, r1: radius, color: d.light, life: 0.5, width: 3 });
+      // 地面裂纹与尘土
+      const crackCount = Math.min(24, 10 + Math.floor(radius / 20));
+      for (let i = 0; i < crackCount; i++) {
+        const a = (i / crackCount) * TAU + rand(-0.2, 0.2);
+        const rr = rand(radius * 0.18, radius * 0.9);
+        game.decals.push({
+          x: p.x + Math.cos(a) * rr,
+          y: p.y + Math.sin(a) * rr,
+          r: rand(5, 11),
+          color: i % 2 ? '#3a2a16' : '#241a0d',
+          alpha: rand(0.35, 0.55),
+          life: 2.6,
+          maxLife: 2.6
+        });
+      }
+      while (game.decals.length > 70) game.decals.shift();
+      spawnParticles(p.x, p.y, '#c9b184', 34, 150, 2.8, 0.7, { drag: 2.2, gravity: 140 });
+      spawnParticles(p.x, p.y, d.light, 18, 110, 2.2, 0.55, { drag: 2, glow: true });
+      screenShake(6.5);
+      showToast('磐石镇岳 · 山岳镇压');
     } else {
       game.fields.push({
         type: 'storm', x: p.x, y: p.y, r: 152, life: 1.8, maxLife: 1.8,
@@ -9063,6 +9173,21 @@
       ctx.globalAlpha = alpha * 0.4;
       ctx.strokeStyle = d.color;
       ctx.strokeRect(-7, -9, 14, 18);
+    } else if (clsKey === 'body') {
+      // 磐岳宗：土金拳套 / 山岳印
+      ctx.fillStyle = alphaColor(d.color, 0.22);
+      ctx.fillRect(-9, -9, 18, 18);
+      ctx.fillStyle = d.deep;
+      ctx.fillRect(-6, -3, 12, 7);
+      ctx.fillStyle = d.robe;
+      ctx.fillRect(-5, -5, 4, 4);
+      ctx.fillRect(1, -5, 4, 4);
+      ctx.fillStyle = d.light;
+      ctx.fillRect(-4.5, -4.5, 2, 1);
+      ctx.fillRect(1.5, -4.5, 2, 1);
+      ctx.fillRect(-1, -8, 2, 4);
+      ctx.fillStyle = alphaColor(d.light, 0.5);
+      ctx.fillRect(-2, 5, 4, 1);
     } else {
       ctx.strokeStyle = d.light;
       ctx.lineWidth = 1.2;
@@ -9197,6 +9322,19 @@
       ctx.fillStyle = alphaColor(d.color, 0.22);
       ctx.fillRect(-4.5, -6.5, 9, 13);
       ctx.restore();
+    } else if (clsKey === 'body') {
+      // 磐岳宗：土金护腕拳套
+      ctx.fillStyle = d.deep;
+      ctx.fillRect(-7.8, -2.4, 3, 4.8);
+      ctx.fillRect(4.8, -2.4, 3, 4.8);
+      ctx.fillStyle = d.light;
+      ctx.fillRect(-7.2, -1.8, 2, 1);
+      ctx.fillRect(5.2, -1.8, 2, 1);
+      ctx.fillStyle = '#e4c37a';
+      ctx.fillRect(-4.4, 3.4, 8.8, 1.2);
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = alphaColor(d.light, 0.14 + Math.sin(t * 3.6) * 0.05);
+      ctx.fillRect(-6, -3, 12, 7);
     } else {
       // crackling aura
       ctx.globalCompositeOperation = 'lighter';

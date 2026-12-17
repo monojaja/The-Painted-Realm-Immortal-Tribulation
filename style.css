@@ -1152,7 +1152,7 @@ body.is-playing .touch-zone {
 
 .class-grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, 1fr);
   gap: 1.35%;
   flex: 1 1 auto;
   min-height: 0;
@@ -1214,6 +1214,8 @@ body.is-playing .touch-zone {
 }
 .class-card[data-class="talisman"]::before { background: linear-gradient(135deg, rgba(155, 200, 221, .08), transparent 35%); }
 .class-card[data-class="thunder"]::before { background: linear-gradient(135deg, rgba(183, 155, 233, .08), transparent 35%); }
+.class-card[data-class="body"]::before { background: linear-gradient(135deg, rgba(232, 192, 122, .1), transparent 35%); }
+.class-card[data-class="body"].is-active::before { background: linear-gradient(135deg, rgba(232, 192, 122, .1), transparent 42%); }
 .card-corner { position: absolute; width: 14px; height: 14px; opacity: .4; pointer-events: none; }
 .card-corner.tl { top: 5px; left: 5px; border-top: 1px solid var(--gold); border-left: 1px solid var(--gold); }
 .card-corner.br { bottom: 5px; right: 5px; border-bottom: 1px solid var(--gold); border-right: 1px solid var(--gold); }
@@ -1236,6 +1238,7 @@ body.is-playing .touch-zone {
 }
 .class-seal.frost { border-color: rgba(155, 200, 221, .38); color: #c4e4f0; background: radial-gradient(circle at 50% 38%, rgba(92, 143, 169, .28), rgba(7, 13, 16, .5) 70%); }
 .class-seal.thunder { border-color: rgba(183, 155, 233, .4); color: #d9c8ff; background: radial-gradient(circle at 50% 38%, rgba(131, 93, 182, .28), rgba(10, 8, 16, .5) 70%); }
+.class-seal.body { border-color: rgba(232, 192, 122, .42); color: #ffe7bd; background: radial-gradient(circle at 50% 38%, rgba(160, 118, 52, .3), rgba(16, 12, 7, .52) 70%); }
 .class-name { display: block; min-width: 0; }
 .class-name .class-title {
   display: block;
@@ -1268,6 +1271,7 @@ body.is-playing .touch-zone {
 }
 .class-tag.frost { color: rgba(155, 200, 221, .88); border-color: rgba(155, 200, 221, .34); }
 .class-tag.thunder { color: rgba(183, 155, 233, .88); border-color: rgba(183, 155, 233, .36); }
+.class-tag.body { color: rgba(232, 192, 122, .9); border-color: rgba(232, 192, 122, .38); }
 
 .class-desc {
   display: block;
@@ -1307,6 +1311,7 @@ body.is-playing .touch-zone {
 }
 .class-card[data-class="talisman"] .card-watermark { color: rgba(155, 200, 221, .04); }
 .class-card[data-class="thunder"] .card-watermark { color: rgba(183, 155, 233, .04); }
+.class-card[data-class="body"] .card-watermark { color: rgba(232, 192, 122, .045); }
 .class-traits {
   display: flex;
   gap: 1.2em;
@@ -1320,6 +1325,7 @@ body.is-playing .touch-zone {
 .class-traits b { color: rgba(216, 176, 106, .78); font-weight: 400; letter-spacing: .03em; }
 .class-card[data-class="talisman"] .class-traits b { color: rgba(155, 200, 221, .8); }
 .class-card[data-class="thunder"] .class-traits b { color: rgba(183, 155, 233, .8); }
+.class-card[data-class="body"] .class-traits b { color: rgba(232, 192, 122, .82); }
 
 .art-preview {
   position: relative;
@@ -1346,6 +1352,7 @@ body.is-playing .touch-zone {
 }
 .art-preview.frost::before { border-color: rgba(155, 200, 221, .25); color: rgba(155, 200, 221, .58); }
 .art-preview.thunder::before { border-color: rgba(183, 155, 233, .26); color: rgba(183, 155, 233, .6); }
+.art-preview.body::before { border-color: rgba(232, 192, 122, .28); color: rgba(232, 192, 122, .64); }
 .art-preview small { color: var(--text-gold); font-size: clamp(11px, .68vw, 11.5px); letter-spacing: .16em; }
 .art-preview b {
   color: rgba(241, 213, 155, .94);
@@ -1356,6 +1363,7 @@ body.is-playing .touch-zone {
 }
 .art-preview.frost b { color: rgba(196, 228, 240, .94); }
 .art-preview.thunder b { color: rgba(217, 200, 255, .94); }
+.art-preview.body b { color: rgba(255, 231, 189, .95); }
 .art-preview span { color: var(--text-muted); font-size: clamp(11px, .7vw, 12px); letter-spacing: .04em; }
 
 .pick-mark {
@@ -3095,6 +3103,7 @@ body.is-playing .touch-zone {
 }
 
 @media (max-width: 900px) {
+  .class-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
   .modal-tabs { display: flex; }
   .starter-modal,
   .interlude-modal,
