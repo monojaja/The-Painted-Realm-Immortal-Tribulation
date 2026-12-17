@@ -529,7 +529,7 @@
       if (v === 'capShieldBoost') {
         p.shieldMax = Math.round(p.shieldMax * 1.2);
         p.shield = Math.min(p.shieldMax, p.shield + 12);
-      } else if (v === 'capTalismanShield' || v === 'capThunderShield' || v === 'capThunderShieldBoost') {
+      } else if (v === 'capTalismanShield' || v === 'capThunderShield' || v === 'capThunderShieldBoost' || v === 'capBodyShield') {
         p.shieldMax += 20;
         p.shield = Math.min(p.shieldMax, p.shield + 20);
       }
@@ -673,7 +673,8 @@
     capShieldBoost: '护盾上限 ×1.2，立即获得 12 护盾',
     capTalismanShield: '护盾上限 +20，立即获得 20 护盾',
     capThunderShield: '护盾上限 +20，立即获得 20 护盾',
-    capThunderShieldBoost: '护盾上限 +20，立即获得 20 护盾'
+    capThunderShieldBoost: '护盾上限 +20，立即获得 20 护盾',
+    capBodyShield: '护盾上限 +20，立即获得 20 护盾'
   };
   const FLAG_READ = {
     capBossHaste: 'spawnBoss（首领出现时获得 8 秒加速）'
@@ -683,6 +684,7 @@
     ['capRift', '剑修剑气逻辑（裂空）'],
     ['capTalisman', '符修战斗逻辑（符咒 / 符阵 / 连锁）'],
     ['capThunder', '雷修战斗逻辑（雷击 / 雷体 / 护盾）'],
+    ['capBody', '体修战斗逻辑（拳掌 / 罡气 / 功法）'],
     ['capGangqi', '体修罡气逻辑（护盾 / 反打）'],
     ['capStorm', '雷修风暴逻辑'],
     ['capOrbit', '环绕法剑逻辑'],
@@ -1950,7 +1952,54 @@
   // ----------------------------------------------------------------------
 
   /* ---------- 体修 · 脉内通用（10） ---------- */
-  // [05] 脉内通用机缘写在这里。
+  B('bodyGen01', '体心', '心', '攻伐', 'common', 'body', '', [
+    ['伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['dmg', 0.05], ['crit', 0.02]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.05]],
+    ['{cap}体修伤害 **+{=10}%**', ['flag', 'capBodyMastery']]
+  ]);
+  B('bodyGen02', '体骨', '骨', '体魄', 'common', 'body', '', [
+    ['气血 **+{hp}**，护盾 **+{shield}**', ['hp', 12], ['shield', 8]],
+    ['气血 **+{hp}**', ['hp', 12]],
+    ['{cap}体修护盾 **+{=20}**', ['flag', 'capBodyShield']]
+  ]);
+  B('bodyGen03', '体步', '步', '身法', 'common', 'body', '', [
+    ['移速 **+{speed}%**，闪避冷却 **-{dashCd}%**', ['speed', 0.04], ['dashCd', 0.04]],
+    ['移速 **+{speed}%**', ['speed', 0.04]],
+    ['{cap}闪避后体修伤害 **+{=30}%**', ['flag', 'capBodyDash']]
+  ]);
+  B('bodyGen04', '体意', '意', '攻伐', 'rare', 'body', '', [
+    ['伤害 **+{dmg}%**', ['dmg', 0.07]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.07]],
+    ['{cap}击杀叠加体意（每层伤害 **+{=2}%**，至多 {=10} 层）', ['flag', 'capBodyKillStack']]
+  ]);
+  B('bodyGen05', '体胆', '胆', '心法', 'common', 'body', '', [
+    ['暴击率 **+{crit}%**，气血 **+{hp}**', ['crit', 0.03], ['hp', 8]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}低血时暴击率 **+{=20}%**', ['flag', 'capBodyLowCrit']]
+  ]);
+  B('bodyGen06', '体律', '律', '身法', 'rare', 'body', '', [
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['{cap}连续攻击逐渐加速', ['flag', 'capBodyRamp']]
+  ]);
+  B('bodyGen07', '体罡', '罡', '体魄', 'common', 'body', '', [
+    ['护盾 **+{shield}**，伤害 **+{dmg}%**', ['shield', 10], ['dmg', 0.03]],
+    ['护盾 **+{shield}**', ['shield', 10]],
+    ['{cap}有护盾时体修伤害 **+{=15}%**', ['flag', 'capBodyShieldDamage']]
+  ]);
+  B('bodyGen08', '体魄', '魄', '体魄', 'rare', 'body', '', [
+    ['吸血 **+{lifesteal}%**，伤害 **+{dmg}%**', ['lifesteal', 0.01], ['dmg', 0.04]],
+    ['吸血 **+{lifesteal}%**', ['lifesteal', 0.01]],
+    ['{cap}击杀回复 **{=1}** 点气血', ['flag', 'capBodyKillHeal']]
+  ]);
+  B('bodyGen09', '体道', '道', '功法', 'epic', 'body', '', [
+    ['伤害 **+{dmg}%**，功法冷却 **-{skillCd}%**', ['dmg', 0.1], ['skillCd', 0.1]]
+  ]);
+  B('bodyGen10', '体劫', '劫', '功法', 'rare', 'body', '', [
+    ['伤害 **+{dmg}%**，功法冷却 **-{skillCd}%**', ['dmg', 0.06], ['skillCd', 0.04]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.06]],
+    ['{cap}释放功法后体修伤害 **+{=30}%**', ['flag', 'capBodySkill']]
+  ]);
 
   /* 严格回血机缘：第 1 层就提供实际回复效果的机缘，用于池子保底、权重与验收统计。
      只在圆满层给回复的卡（如背水、灵台清明）不计入。 */
@@ -3034,7 +3083,8 @@
       fireNovaTimer: 20, iceRingTimer: 20, windTimer: 20, starfallTimer: 25,
       periodicGuardTimer: 10,
       swordDashT: 0, talismanDashT: 0, swordSkillT: 0, talismanSkillT: 0, thunderSkillT: 0,
-      swordKillStack: 0, talismanKillStack: 0, thunderKillStack: 0,
+      bodyDashT: 0, bodySkillT: 0,
+      swordKillStack: 0, talismanKillStack: 0, thunderKillStack: 0, bodyKillStack: 0,
       lastSkillAt: -99, skillEchoing: false
     };
   }
@@ -4873,6 +4923,7 @@
     if (p.relicDashSpeed) p.speedBoostT = 1.5;
     if (p.capSwordDash && p.cls === 'sword') p.swordDashT = 3;
     if (p.capTalismanDash && p.cls === 'talisman') p.talismanDashT = 3;
+    if (p.capBodyDash && p.cls === 'body') p.bodyDashT = 3;
     if (p.capThunderDash || p.capThunderDashStrike) {
       const t = nearestEnemy(p.x, p.y, 130);
       if (t) {
@@ -5392,7 +5443,8 @@
 
   function rollDamage(mult = 1) {
     const p = game.player;
-    const critChance = p.critChance + (p.capSwordLowCrit && p.hp / p.maxHp < 0.35 ? 0.2 : 0);
+    const critChance = p.critChance + (p.capSwordLowCrit && p.hp / p.maxHp < 0.35 ? 0.2 : 0)
+      + (p.capBodyLowCrit && p.cls === 'body' && p.hp / p.maxHp < 0.35 ? 0.2 : 0);
     const crit = Math.random() < critChance;
     if (crit) p.critRamp = Math.min(10, (p.critRamp || 0) + 1);
     else p.critRamp = 0;
@@ -5556,16 +5608,24 @@
     if (p.capSwordMastery && p.cls === 'sword') dmg *= 1.1;
     if (p.capTalismanMastery && p.cls === 'talisman') dmg *= 1.1;
     if (p.capThunderMastery && p.cls === 'thunder') dmg *= 1.1;
+    if (p.capBodyMastery && p.cls === 'body') dmg *= 1.1;
+    if (p.capBodyShieldDamage && p.cls === 'body' && p.shield > 0 && damageType === 'body') {
+      dmg *= 1.15;
+      attribute('trigger', { source: 'bodyGen07', key: 'capBodyShieldDamage', detail: '体罡 · 有护盾体修伤害 +15%', damageType });
+    }
     if (p.capLevelDamage) dmg *= 1 + game.level * 0.01;
     if (p.capCritRamp && p.critRamp > 0) dmg *= 1 + p.critRamp * 0.02;
     if (p.capSwordDash && p.cls === 'sword' && p.swordDashT > 0) dmg *= 1.3;
     if (p.capTalismanDash && p.cls === 'talisman' && p.talismanDashT > 0) dmg *= 1.3;
+    if (p.capBodyDash && p.cls === 'body' && p.bodyDashT > 0) dmg *= 1.3;
     if (p.capSwordSkill && p.cls === 'sword' && p.swordSkillT > 0) dmg *= 1.3;
     if (p.capTalismanSkill && p.cls === 'talisman' && p.talismanSkillT > 0) dmg *= 1.3;
     if (p.capThunderSkill && p.cls === 'thunder' && p.thunderSkillT > 0) dmg *= 1.3;
+    if (p.capBodySkill && p.cls === 'body' && p.bodySkillT > 0) dmg *= 1.3;
     if (p.capSwordKillStack && p.cls === 'sword') dmg *= 1 + Math.min(10, p.swordKillStack || 0) * 0.02;
     if (p.capTalismanKillStack && p.cls === 'talisman') dmg *= 1 + Math.min(10, p.talismanKillStack || 0) * 0.02;
     if (p.capThunderKillStack && p.cls === 'thunder') dmg *= 1 + Math.min(10, p.thunderKillStack || 0) * 0.02;
+    if (p.capBodyKillStack && p.cls === 'body') dmg *= 1 + Math.min(10, p.bodyKillStack || 0) * 0.02;
     // 机缘的“命中”计数与普攻轮次分离：派生伤害（持续伤害、连锁、爆炸等）不计入。
     const directHit = !opts.noCapstone && !opts.dot && !opts.noRelic;
     let fifthHit = false;
@@ -5962,11 +6022,13 @@
       if (p.capSwordKillStack && p.cls === 'sword') p.swordKillStack = Math.min(10, (p.swordKillStack || 0) + 1);
       if (p.capTalismanKillStack && p.cls === 'talisman') p.talismanKillStack = Math.min(10, (p.talismanKillStack || 0) + 1);
       if (p.capThunderKillStack && p.cls === 'thunder') p.thunderKillStack = Math.min(10, (p.thunderKillStack || 0) + 1);
+      if (p.capBodyKillStack && p.cls === 'body') p.bodyKillStack = Math.min(10, (p.bodyKillStack || 0) + 1);
       if (p.capSkillXp && game.time - (p.lastSkillAt || -99) < 2) gainXp(3);
       if (p.capKillHealChance && Math.random() < 0.25) p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02);
       if (p.capSwordKillHeal && p.cls === 'sword') p.hp = Math.min(p.maxHp, p.hp + 1);
       if (p.capTalismanKillHeal && p.cls === 'talisman') p.hp = Math.min(p.maxHp, p.hp + 1);
       if (p.capThunderKillHeal && p.cls === 'thunder') p.hp = Math.min(p.maxHp, p.hp + 1);
+      if (p.capBodyKillHeal && p.cls === 'body') p.hp = Math.min(p.maxHp, p.hp + 1);
       if (p.capFrostHeal && (e.freezeT > 0 || e.slowT > 0)) p.hp = Math.min(p.maxHp, p.hp + 2);
       if (p.capFrostShatter && e.freezeT > 0) {
         explodeAt(e.x, e.y, 34, p.atk * p.damageMult * 0.5, '#bfe6f2', { slow: 1, knock: 5 });
@@ -6316,6 +6378,7 @@
     if (p.capSwordRamp && p.cls === 'sword') p.hasteT = Math.max(p.hasteT || 0, 0.6);
     if (p.capTalismanRamp && p.cls === 'talisman') p.hasteT = Math.max(p.hasteT || 0, 0.6);
     if (p.capThunderRamp && p.cls === 'thunder') p.hasteT = Math.max(p.hasteT || 0, 0.6);
+    if (p.capBodyRamp && p.cls === 'body') p.hasteT = Math.max(p.hasteT || 0, 0.6);
   }
 
   function castSkill() {
@@ -6452,6 +6515,7 @@
     if (p.capSwordSkill && p.cls === 'sword') p.swordSkillT = 4;
     if (p.capTalismanSkill && p.cls === 'talisman') p.talismanSkillT = 4;
     if (p.capThunderSkill && p.cls === 'thunder') p.thunderSkillT = 4;
+    if (p.capBodySkill && p.cls === 'body') p.bodySkillT = 4;
     if (p.capSkillShield) {
       p.shield += 15;
       p.shieldMax = Math.max(p.shieldMax, p.shield);
@@ -7017,6 +7081,8 @@
     p.swordSkillT = Math.max(0, (p.swordSkillT || 0) - dt);
     p.talismanSkillT = Math.max(0, (p.talismanSkillT || 0) - dt);
     p.thunderSkillT = Math.max(0, (p.thunderSkillT || 0) - dt);
+    p.bodyDashT = Math.max(0, (p.bodyDashT || 0) - dt);
+    p.bodySkillT = Math.max(0, (p.bodySkillT || 0) - dt);
     if (p.capThunderRegen && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + dt * 1.5);
     if (p.shieldMax > 0 && p.shield < p.shieldMax && p.shieldTimer <= 0) {
       p.shield = Math.min(p.shieldMax, p.shield + dt * (12 + (p.shieldRegen || 0) + (p.shieldRegenBonus ? 12 : 0)));
