@@ -4522,7 +4522,7 @@
     const perSecond = (v) => Number(v || 0).toFixed(2) + ' 次/秒';
     const attackSpeed = 1 / Math.max(0.0001, p.attackInterval);
     const baseAttackSpeed = 1 / Math.max(0.0001, base.interval);
-    const baseShieldMax = base.shieldMax || (p.cls === 'body' ? BALANCE.body.shieldMax : 0);
+    const baseShieldMax = p.cls === 'body' ? BALANCE.body.shieldMax : 0;
     return [
       {
         id: 'hp', label: '气血',
@@ -4634,8 +4634,9 @@
     if (p.frostNovaChance > 0) push('冰爆几率', daoPct(p.frostNovaChance));
     if (p.stormChance > 0) push('风暴几率', daoPct(p.stormChance));
     if (p.projSpeed !== 330) push('弹道速度', '×' + (p.projSpeed / 330).toFixed(2));
-    if (p.extraShots > 0) push('额外弹道', '+' + p.extraShots);
+    if (p.extraShots > 0) push(p.cls === 'body' ? '追加出拳' : '额外弹道', '+' + p.extraShots);
     if (p.shieldRegen > 0) push('护盾再生', '+' + p.shieldRegen.toFixed(1) + ' / 秒');
+    if ((p.punchShieldBonus || 0) > 0) push('出拳罡气', '+' + p.punchShieldBonus);
     if (p.rarityBoost > 0) push('稀有度加成', '+' + daoPct(p.rarityBoost));
     if (p.slowAura > 0) push('减速光环', daoPct(p.slowAura));
     if (p.xpShield > 0) push('修为转护盾', '+' + p.xpShield);
@@ -5703,7 +5704,7 @@
     }
     if (p.capMoveSword && p.cls === 'sword' && Math.abs(p.moveX) + Math.abs(p.moveY) > 0.1) dmg *= 1.2;
     if (p.capQuakeRend && p.cls === 'body' && damageType === 'body'
-      && (e.stunT > 0 || e.slowT > 0 || e.freezeT > 0)) dmg *= 1.3;
+      && (e.stunT > 0 || e.slowT > 0)) dmg *= 1.3;
     if (p.capFrostDamage && (e.slowT > 0 || e.freezeT > 0)) dmg *= 1.2;
     if (p.capSwordMastery && p.cls === 'sword') dmg *= 1.1;
     if (p.capTalismanMastery && p.cls === 'talisman') dmg *= 1.1;
@@ -5741,8 +5742,8 @@
       }
     }
     if (p.capFirstCrit && e.hp >= e.maxHp - 0.01 && !opts.crit) { opts.crit = true; dmg *= p.critMult; }
-    // 崩拳 · 破防：体修拳掌无视妖物护盾与减伤。
-    const bodyPierce = !!p.capBodyPierce && p.cls === 'body' && damageType === 'body';
+    // 崩拳 · 破防：体修拳掌（显式标记 bodyPunch）无视妖物护盾与减伤；功法与震波不穿透。
+    const bodyPierce = !!p.capBodyPierce && p.cls === 'body' && damageType === 'body' && !!opts.bodyPunch;
     if (e.dmgReduction && !bodyPierce) dmg *= 1 - e.dmgReduction;
     if (e.shield > 0 && !bodyPierce) {
       dmg *= 1 - (e.shieldReduction || 0);
@@ -5932,7 +5933,7 @@
           e.burnDps = Math.max(e.burnDps || 0, p.atk * p.damageMult * 0.2 * p.burnDpsMult);
         }
         if (p.cls === 'body' && p.capQuakeShatter && damageType === 'body'
-          && (e.stunT > 0 || e.slowT > 0 || e.freezeT > 0)) {
+          && (e.stunT > 0 || e.slowT > 0)) {
           bodyQuakeBurst(e.x, e.y, 42 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.35, { knock: 5 });
         }
       }
@@ -6445,7 +6446,7 @@
     });
     let hitAny = false;
     const primaryHit = damageEnemy(target, roll.amount, {
-      crit: roll.crit, color: d.light, knock: 4, damageType: 'body'
+      crit: roll.crit, color: d.light, knock: 0, damageType: 'body', bodyPunch: true
     });
     if (primaryHit > 0) {
       hitAny = true;
@@ -6456,7 +6457,7 @@
       if (e.dead || e === target) continue;
       if (dist(e.x, e.y, target.x, target.y) <= splashR + e.r) {
         const splashHit = damageEnemy(e, roll.amount, {
-          color: d.light, knock: 3, damageType: 'body',
+          crit: roll.crit, color: d.light, knock: 0, damageType: 'body', bodyPunch: true,
           noCapstone: true, noRelic: true, silentParticles: true
         });
         if (splashHit > 0) {
