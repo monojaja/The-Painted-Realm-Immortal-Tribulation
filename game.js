@@ -720,6 +720,7 @@
     ['capEpic', '品阶权重逻辑'],
     ['capWind', '风爆逻辑'],
     ['capStar', '星落逻辑'],
+    ['capQuake', '体修震地逻辑（冲击波 / 击退 / 眩晕）'],
     ['sample', '示例圆满逻辑']
   ];
   function flagSpecOf(flag) {
@@ -1892,7 +1893,54 @@
   // ----------------------------------------------------------------------
 
   /* ---------- 体修 · 震地（10） ---------- */
-  // [04] 震地机缘写在这里（保持在下方分隔线之上）。
+  B('quake01', '震山步', '山', '攻伐', 'common', 'body', '震地', [
+    ['拳掌与震地冲击范围 **+{area}%**', ['area', 0.1]],
+    ['拳掌与震地冲击范围 **+{area}%**', ['area', 0.1]],
+    ['{cap}每第 {=4} 次出拳追加一道震波', ['flag', 'capQuakeWave']]
+  ]);
+  B('quake02', '震岳势', '岳', '术法', 'common', 'body', '震地', [
+    ['震击使妖物减速 **+{frost}%**', ['frost', 0.1]],
+    ['震击使妖物减速 **+{frost}%**', ['frost', 0.2]],
+    ['{cap}拳掌命中使妖物短暂眩晕', ['flag', 'capQuakePunchStun']]
+  ]);
+  B('quake03', '撼地拳', '撼', '攻伐', 'common', 'body', '震地', [
+    ['伤害 **+{dmg}%**', ['dmg', 0.05]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.05]],
+    ['{cap}被击退的妖物短暂眩晕', ['flag', 'capQuakeKnockStun']]
+  ]);
+  B('quake04', '震步', '步', '身法', 'common', 'body', '震地', [
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**，移速 **+{speed}%**', ['atkSpd', 0.05], ['speed', 0.03]],
+    ['{cap}闪避结束时震退周围妖物', ['flag', 'capQuakeDash']]
+  ]);
+  B('quake05', '裂地劲', '裂', '术法', 'common', 'body', '震地', [
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.08]],
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.08]],
+    ['{cap}磐石镇岳留下余震', ['flag', 'capQuakeAftershock']]
+  ]);
+  B('quake06', '山崩', '崩', '攻伐', 'rare', 'body', '震地', [
+    ['震地冲击范围 **+{area}%**，伤害 **+{dmg}%**', ['area', 0.1], ['dmg', 0.05]],
+    ['震地冲击范围 **+{area}%**，伤害 **+{dmg}%**，暴击率 **+{crit}%**', ['area', 0.1], ['dmg', 0.05], ['crit', 0.03]],
+    ['{cap}对眩晕或减速的妖物伤害 **+{=30}%**', ['flag', 'capQuakeRend']]
+  ]);
+  B('quake07', '镇岳', '镇', '功法', 'rare', 'body', '震地', [
+    ['磐石镇岳冷却 **-{skillCd}%**，功法伤害 **+{skillDmg}%**', ['skillCd', 0.06], ['skillDmg', 0.06]],
+    ['磐石镇岳冷却 **-{skillCd}%**，功法伤害 **+{skillDmg}%**', ['skillCd', 0.06], ['skillDmg', 0.06]],
+    ['{cap}磐石镇岳使范围内妖物减速 {=40}%，非首领额外眩晕 {=0.8} 秒', ['flag', 'capQuakeSkillControl']]
+  ]);
+  B('quake08', '地动', '动', '攻伐', 'rare', 'body', '震地', [
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.03], ['critDmg', 0.1]],
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.03], ['critDmg', 0.1]],
+    ['{cap}暴击时引发小范围震波', ['flag', 'capQuakeCritWave']]
+  ]);
+  B('quake09', '万壑', '壑', '术法', 'rare', 'body', '震地', [
+    ['震地冲击范围 **+{area}%**，减速 **+{frost}%**', ['area', 0.08], ['frost', 0.1]],
+    ['震地冲击范围 **+{area}%**，减速 **+{frost}%**', ['area', 0.08], ['frost', 0.2]],
+    ['{cap}命中被减速或眩晕的妖物时引发震荡', ['flag', 'capQuakeShatter']]
+  ]);
+  B('quake10', '天崩地裂', '天', '术法', 'epic', 'body', '震地', [
+    ['释放磐石镇岳后 {=6} 秒内，每次出拳引发地裂震波', ['flag', 'capQuakeEruption']]
+  ]);
 
   // ----------------------------------------------------------------------
   // ----------------------------------------------------------------------
@@ -4246,7 +4294,7 @@
      ============================================================ */
   const DAO_KIND_ORDER = ['攻伐', '身法', '体魄', '术法', '功法', '心法', '功能', '奇遇'];
   // 效果无法被数值行解释的秘品：机制本身（剑雨 / 符阵 / 闪避震波 / 暴击引雷 / 环绕法剑）。
-  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09']);
+  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09', 'quake10']);
   const UPGRADE_BY_ID = new Map(UPGRADES.map((u) => [u.id, u]));
   const UPGRADE_ORDER = new Map(UPGRADES.map((u, i) => [u.id, i]));
 
@@ -5497,6 +5545,8 @@
       attribute('trigger', { source: 'thunGen07', key: 'capThunderShieldDamage', detail: '雷罡 · 有护盾雷伤 +15%', damageType });
     }
     if (p.capMoveSword && p.cls === 'sword' && Math.abs(p.moveX) + Math.abs(p.moveY) > 0.1) dmg *= 1.2;
+    if (p.capQuakeRend && p.cls === 'body' && damageType === 'body'
+      && (e.stunT > 0 || e.slowT > 0 || e.freezeT > 0)) dmg *= 1.3;
     if (p.capFrostDamage && (e.slowT > 0 || e.freezeT > 0)) dmg *= 1.2;
     if (p.capSwordMastery && p.cls === 'sword') dmg *= 1.1;
     if (p.capTalismanMastery && p.cls === 'talisman') dmg *= 1.1;
@@ -5611,6 +5661,9 @@
           p.shieldMax = Math.max(p.shieldMax, p.shield);
         }
         if (p.capCritChain && !opts.noRelic) chainLightning(e.x, e.y, e, 2, p.atk * p.damageMult * 0.6);
+        if (p.cls === 'body' && p.capQuakeCritWave && damageType === 'body' && !opts.noCapstone) {
+          bodyQuakeBurst(e.x, e.y, 44 * (p.areaMult || 1), p.atk * p.damageMult * 0.35, { knock: 5 });
+        }
         if (p.capCritEcho) {
           fireSword(e, { damage: { amount: p.atk * p.damageMult * 0.4, crit: false }, speedMult: 1.2, life: 0.8, pierce: 1 });
         }
@@ -5711,6 +5764,10 @@
           e.burnT = Math.max(e.burnT, 3);
           e.burnDps = Math.max(e.burnDps || 0, p.atk * p.damageMult * 0.2 * p.burnDpsMult);
         }
+        if (p.cls === 'body' && p.capQuakeShatter && damageType === 'body'
+          && (e.stunT > 0 || e.slowT > 0 || e.freezeT > 0)) {
+          bodyQuakeBurst(e.x, e.y, 42 * (p.areaMult || 1), p.atk * p.damageMult * 0.35, { knock: 5 });
+        }
       }
       if (p.frostOnHit) {
         e.slowT = Math.max(e.slowT || 0, 1.0);
@@ -5732,6 +5789,9 @@
       const kn = opts.knock ?? 5;
       e.x += (kx / kl) * kn;
       e.y += (ky / kl) * kn;
+      if (p.capQuakeKnockStun && p.cls === 'body' && damageType === 'body' && kn >= 4) {
+        e.stunT = Math.max(e.stunT || 0, 0.3);
+      }
     }
     if (e.hp <= 0) killEnemy(e);
     else checkBossPhase(e);
@@ -6153,6 +6213,20 @@
     return nearestEnemy(p.x, p.y, 380);
   }
 
+  // 体修震地冲击波：近身 AOE，不产生弹道。用于震地支脉的追加震波 / 余震 / 震裂。
+  function bodyQuakeBurst(x, y, radius, damage, opts = {}) {
+    const d = CLASS_DATA.body;
+    addEffect('ring', { x, y, r0: 6, r1: radius, color: d.light, life: 0.3, width: 1.8 });
+    spawnParticles(x, y, d.light, 8, 80, 2, 0.32, { drag: 2.6, glow: true });
+    for (const e of game.enemies) {
+      if (e.dead || dist(e.x, e.y, x, y) > radius + e.r) continue;
+      damageEnemy(e, damage, {
+        color: d.light, knock: opts.knock ?? 6, fromX: x, fromY: y,
+        damageType: 'body', noCapstone: true, noRelic: true, silentParticles: true
+      });
+    }
+  }
+
   // 体修普攻：贴身拳掌。命中主目标，并对目标周围造成小范围溅射；
   // 每拳无论命中几个目标只积攒一次罡气（复用现有护盾字段）。
   function bodyPunch(target) {
@@ -6175,7 +6249,10 @@
     const primaryHit = damageEnemy(target, roll.amount, {
       crit: roll.crit, color: d.light, knock: 4, damageType: 'body'
     });
-    if (primaryHit > 0) hitAny = true;
+    if (primaryHit > 0) {
+      hitAny = true;
+      if (p.capQuakePunchStun && !target.boss) target.stunT = Math.max(target.stunT || 0, 0.35);
+    }
     // 溅射：同次攻击的伤害，不触发额外机缘计数，同一目标不重复命中。
     for (const e of game.enemies) {
       if (e.dead || e === target) continue;
@@ -6184,8 +6261,14 @@
           color: d.light, knock: 3, damageType: 'body',
           noCapstone: true, noRelic: true, silentParticles: true
         });
-        if (splashHit > 0) hitAny = true;
+        if (splashHit > 0) {
+          hitAny = true;
+          if (p.capQuakePunchStun && !e.boss) e.stunT = Math.max(e.stunT || 0, 0.35);
+        }
       }
+    }
+    if (p.capQuakeEruption && (p.quakeEruptionT || 0) > 0) {
+      bodyQuakeBurst(target.x, target.y, 48 * (p.areaMult || 1), p.atk * p.damageMult * 0.5, { knock: 6 });
     }
     addEffect('ring', {
       x: target.x, y: target.y, r0: 4, r1: splashR, color: d.light, life: 0.22, width: 1.5
@@ -6217,6 +6300,9 @@
     fire(target);
     for (let i = 0; i < (p.extraShots || 0); i++) {
       fire(target, baseAngle + (i % 2 ? 1 : -1) * (0.1 + i * 0.04));
+    }
+    if (p.cls === 'body' && p.capQuakeWave && p.attackCount % 4 === 0) {
+      bodyQuakeBurst(target.x, target.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * 0.5, { knock: 8 });
     }
     if (p.capTripleShot && p.attackCount % 3 === 0) {
       // 三连发：同一目标连射两柄后续飞剑。
@@ -6344,14 +6430,36 @@
       // 磐石镇岳：自身周围震地冲击，击退非首领并回满罡气。
       const radius = BALANCE.body.skillRadius * (p.areaMult || 1);
       const baseDamage = p.atk * p.damageMult * p.skillPower * BALANCE.body.skillDamageMult;
+      const qx = p.x;
+      const qy = p.y;
       for (const e of game.enemies) {
         if (e.dead || dist(e.x, e.y, p.x, p.y) > radius + e.r) continue;
         const crit = Math.random() < p.critChance + (p.capSkillCrit ? 0.15 : 0);
         damageEnemy(e, baseDamage * (crit ? p.critMult : 1), {
           crit, color: d.light, knock: BALANCE.body.skillKnock, damageType: 'body'
         });
+        if (!e.dead && p.capQuakeSkillControl) {
+          if (e.boss) {
+            e.slowT = Math.max(e.slowT || 0, 2);
+            e.slowFactor = Math.min(e.slowFactor || 1, 0.6);
+          } else {
+            e.stunT = Math.max(e.stunT || 0, 0.8);
+            e.slowT = Math.max(e.slowT || 0, 2);
+            e.slowFactor = Math.min(e.slowFactor || 1, 0.6);
+          }
+        }
       }
       p.shield = p.shieldMax;
+      if (p.capQuakeEruption) p.quakeEruptionT = 6;
+      if (p.capQuakeAftershock) {
+        game.tasks.push({
+          t: 0.45,
+          fn: () => {
+            if (game.player !== p) return;
+            bodyQuakeBurst(qx, qy, radius * 0.8, baseDamage * 0.35, { knock: 8 });
+          }
+        });
+      }
       addEffect('nova', { x: p.x, y: p.y, r: radius, color: d.light, life: 0.6 });
       addEffect('ring', { x: p.x, y: p.y, r0: 12, r1: radius, color: d.light, life: 0.5, width: 3 });
       // 地面裂纹与尘土
@@ -6958,6 +7066,7 @@
     p.swordSkillT = Math.max(0, (p.swordSkillT || 0) - dt);
     p.talismanSkillT = Math.max(0, (p.talismanSkillT || 0) - dt);
     p.thunderSkillT = Math.max(0, (p.thunderSkillT || 0) - dt);
+    p.quakeEruptionT = Math.max(0, (p.quakeEruptionT || 0) - dt);
     if (p.capThunderRegen && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + dt * 1.5);
     if (p.shieldMax > 0 && p.shield < p.shieldMax && p.shieldTimer <= 0) {
       p.shield = Math.min(p.shieldMax, p.shield + dt * (12 + (p.shieldRegen || 0) + (p.shieldRegenBonus ? 12 : 0)));
@@ -6987,6 +7096,9 @@
         const r = (42 + p.dashBlast * 8) * (p.capDashBurst ? 2 : 1);
         explodeAt(p.x, p.y, r, p.atk * p.damageMult * (0.8 + p.dashBlast * 0.25), CLASS_DATA[p.cls].color, { slow: 1.2, shake: 3 });
         p.dashBlastPending = 0;
+      }
+      if (before > 0 && p.dashTime <= 0 && p.cls === 'body' && p.capQuakeDash) {
+        bodyQuakeBurst(p.x, p.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * 0.5, { knock: 8 });
       }
     } else {
       const mv = movementVector();
