@@ -469,6 +469,8 @@
     hp: (p, v) => { p.maxHp += v; p.hp = Math.min(p.maxHp, p.hp + v); },
     regen: (p, v) => { p.regen += v; },
     shield: (p, v) => { p.shieldMax += v; p.shield = Math.min(p.shieldMax, p.shield + v); p.shieldTimer = 6; },
+    // 体修：出拳命中时额外获得的罡气（每拳一次，叠加在 BALANCE.body.punchShield 上）。
+    punchShield: (p, v) => { p.punchShieldBonus = (p.punchShieldBonus || 0) + v; },
     pickup: (p, v) => { p.pickup *= 1 + v; },
     xp: (p, v) => { p.xpMult += v; },
     skillCd: (p, v) => { p.skillMax *= 1 - v; },
@@ -545,6 +547,7 @@
     hp: { combine: 'add', target: 'hp', also: ['maxHp'], reads: 'takeDamage / updateHud（气血上限）' },
     regen: { combine: 'add', target: 'regen', reads: 'updatePlayer（每秒回血）' },
     shield: { combine: 'add', target: 'shield', also: ['shieldMax'], reads: 'takeDamage（护盾上限与当前护盾）', synergy: ['shieldRegen', 'shieldOnKill'] },
+    punchShield: { combine: 'add', target: 'punchShieldBonus', reads: 'bodyPunch（出拳命中获得护盾）' },
     pickup: { combine: 'mul', target: 'pickup', reads: 'collectXp（拾取范围）' },
     xp: { combine: 'add', target: 'xpMult', reads: 'gainXp（修为获取）' },
     skillCd: { combine: 'mul', target: 'skillMax', reads: 'useSkill（功法冷却）', invert: true },
@@ -611,7 +614,7 @@
     projSpeed: 'pct', beadDrop: 'pct', beadHeal: 'pct',
     bloodVesselBeadChance: 'pct', bloodVesselBeadHeal: 'pct',
     swordDrinkLeechChance: 'pct', swordDrinkLeechHeal: 'pct',
-    hp: 'num', regen: 'num', shield: 'num', shieldRegen: 'num', shieldOnKill: 'num',
+    hp: 'num', regen: 'num', shield: 'num', punchShield: 'num', shieldRegen: 'num', shieldOnKill: 'num',
     orbHeal: 'num', orbShield: 'num', heal: 'num', chain: 'num', chainJumps: 'num',
     pierce: 'num', orbit: 'num', extraShots: 'num', dashBlast: 'num', thorns: 'num',
     xpShield: 'num', swordRain: 'num', formation: 'num', bloodBeadShield: 'num',
@@ -682,6 +685,7 @@
     ['capTalisman', '符修战斗逻辑（符咒 / 符阵 / 连锁）'],
     ['capThunder', '雷修战斗逻辑（雷击 / 雷体 / 护盾）'],
     ['capBody', '体修战斗逻辑（拳掌 / 崩拳 / 罡气 / 功法 / 震地）'],
+    ['capGangqi', '体修罡气逻辑（护盾 / 反打）'],
     ['capStorm', '雷修风暴逻辑'],
     ['capOrbit', '环绕法剑逻辑'],
     ['capOrb', '环绕法剑逻辑'],
@@ -1936,7 +1940,54 @@
   // ----------------------------------------------------------------------
 
   /* ---------- 体修 · 罡气（10） ---------- */
-  // [03] 罡气机缘写在这里（保持在下方分隔线之上）。
+  B('gang01', '纳罡', '纳', '体魄', 'common', 'body', '罡气', [
+    ['护盾 **+{shield}**，护盾恢复 **+{shieldRegen}/s**', ['shield', 8], ['shieldRegen', 1]],
+    ['护盾 **+{shield:op}**，护盾恢复 **+{shieldRegen:op}/s**', ['shield', 8], ['shieldRegen', 1]],
+    ['{cap}护盾上限 **+{=20}%**', ['flag', 'capShieldBoost']]
+  ]);
+  B('gang02', '铁衣', '衣', '体魄', 'common', 'body', '罡气', [
+    ['气血 **+{hp}**，减伤 **+{thunderBody}%**', ['hp', 12], ['thunderBody', 0.03]],
+    ['气血 **+{hp}**，减伤 **+{thunderBody}%**', ['hp', 12], ['thunderBody', 0.03]],
+    ['{cap}低血时减伤 **{=20}%**', ['flag', 'capLowReduction']]
+  ]);
+  B('gang03', '回气', '回', '体魄', 'common', 'body', '罡气', [
+    ['击杀获得 **{shieldOnKill}** 点护盾，护盾恢复 **+{shieldRegen}/s**', ['shieldOnKill', 2], ['shieldRegen', 1]],
+    ['击杀获得 **{shieldOnKill:op}** 点护盾，护盾恢复 **+{shieldRegen:op}/s**', ['shieldOnKill', 2], ['shieldRegen', 1]],
+    ['{cap}护盾破碎时震开四周', ['flag', 'capShieldBurst']]
+  ]);
+  B('gang04', '反震', '震', '体魄', 'common', 'body', '罡气', [
+    ['护盾 **+{shield}**，气血 **+{hp}**', ['shield', 8], ['hp', 10]],
+    ['护盾 **+{shield:op}**，气血 **+{hp:op}**', ['shield', 8], ['hp', 10]],
+    ['{cap}受击反弹伤害，反伤 **+{thorns}**', ['flag', 'capThorns'], ['thorns', 4]]
+  ]);
+  B('gang05', '凝罡', '凝', '心法', 'common', 'body', '罡气', [
+    ['护盾 **+{shield}**，暴击率 **+{crit}%**', ['shield', 6], ['crit', 0.02]],
+    ['护盾 **+{shield:op}**，暴击率 **+{crit:op}%**', ['shield', 6], ['crit', 0.02]],
+    ['{cap}暴击时获得 **{=1}** 点护盾', ['flag', 'capCritShield']]
+  ]);
+  B('gang06', '回锋', '锋', '攻伐', 'rare', 'body', '罡气', [
+    ['伤害 **+{dmg}%**，护盾 **+{shield}**', ['dmg', 0.05], ['shield', 8]],
+    ['伤害 **+{dmg}%**，护盾 **+{shield:op}**', ['dmg', 0.05], ['shield', 8]],
+    ['{cap}有护盾时伤害 **+{=15}%**', ['flag', 'capGangqiShieldDamage']]
+  ]);
+  B('gang07', '磐石体', '磐', '体魄', 'rare', 'body', '罡气', [
+    ['减伤 **+{thunderBody}%**，气血 **+{hp}**', ['thunderBody', 0.04], ['hp', 20]],
+    ['减伤 **+{thunderBody}%**，气血 **+{hp}**', ['thunderBody', 0.04], ['hp', 20]],
+    ['{cap}护盾破碎免疫 **{=1}** 秒', ['flag', 'capShieldImmune']]
+  ]);
+  B('gang08', '归元', '元', '体魄', 'rare', 'body', '罡气', [
+    ['出拳命中额外获得 **+{punchShield}** 点罡气', ['punchShield', 1]],
+    ['出拳命中额外获得 **+{punchShield}** 点罡气', ['punchShield', 1]],
+    ['{cap}气血低于 **{=30}%** 时获得 **{=30}** 护盾', ['flag', 'capLowShield']]
+  ]);
+  B('gang09', '罡涌', '涌', '功法', 'rare', 'body', '罡气', [
+    ['功法冷却 **-{skillCd}%**，护盾 **+{shield}**', ['skillCd', 0.06], ['shield', 10]],
+    ['功法冷却 **-{skillCd}%**，护盾 **+{shield}**', ['skillCd', 0.06], ['shield', 10]],
+    ['{cap}释放功法获得护盾', ['flag', 'capSkillShield']]
+  ]);
+  B('gang10', '金钟反震', '钟', '体魄', 'epic', 'body', '罡气', [
+    ['护盾 **+{shield}**，反伤 **+{thorns}**；护盾吸收伤害时震开四周妖物', ['shield', 24], ['thorns', 3], ['flag', 'capGangqiReflect']]
+  ]);
 
   // ----------------------------------------------------------------------
   // ----------------------------------------------------------------------
@@ -4392,7 +4443,7 @@
      ============================================================ */
   const DAO_KIND_ORDER = ['攻伐', '身法', '体魄', '术法', '功法', '心法', '功能', '奇遇'];
   // 效果无法被数值行解释的秘品：机制本身（剑雨 / 符阵 / 闪避震波 / 暴击引雷 / 环绕法剑）。
-  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09', 'beng10', 'quake10']);
+  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09', 'beng10', 'gang10', 'quake10']);
   const UPGRADE_BY_ID = new Map(UPGRADES.map((u) => [u.id, u]));
   const UPGRADE_ORDER = new Map(UPGRADES.map((u, i) => [u.id, i]));
 
@@ -5644,6 +5695,10 @@
       dmg *= 1.15;
       attribute('trigger', { source: 'thunGen07', key: 'capThunderShieldDamage', detail: '雷罡 · 有护盾雷伤 +15%', damageType });
     }
+    if (p.capGangqiShieldDamage && p.shield > 0) {
+      dmg *= 1.15;
+      attribute('trigger', { source: 'gang06', key: 'capGangqiShieldDamage', detail: '回锋 · 有护盾伤害 +15%', damageType });
+    }
     if (p.capMoveSword && p.cls === 'sword' && Math.abs(p.moveX) + Math.abs(p.moveY) > 0.1) dmg *= 1.2;
     if (p.capQuakeRend && p.cls === 'body' && damageType === 'body'
       && (e.stunT > 0 || e.slowT > 0 || e.freezeT > 0)) dmg *= 1.3;
@@ -6417,7 +6472,7 @@
     spawnParticles(target.x, target.y, d.light, roll.crit ? 10 : 6, 80, 2, 0.3, { drag: 2.8, glow: true });
     screenShake(roll.crit ? 2 : 0.8);
     if (hitAny) {
-      p.shield = Math.min(p.shieldMax, p.shield + BALANCE.body.punchShield);
+      p.shield = Math.min(p.shieldMax, p.shield + BALANCE.body.punchShield + (p.punchShieldBonus || 0));
       p.shieldMax = Math.max(p.shieldMax, p.shield);
       p.shieldTimer = 6;
       AudioFX.noise(0.05, 0.022, 480);
@@ -6734,6 +6789,10 @@
         before: shieldBefore, after: p.shield, field: 'shield', trigger: '受击'
       });
       addEffect('ring', { x: p.x, y: p.y, r0: 10, r1: 20, color: '#c6e6ff', life: 0.25, width: 1.5 });
+      if (p.capGangqiReflect && absorbed > 0) {
+        attribute('trigger', { source: 'gang10', key: 'capGangqiReflect', detail: '金钟反震 · 护盾吸收反震', amount: absorbed });
+        explodeAt(p.x, p.y, 52, absorbed * 0.8 + p.atk * p.damageMult * 0.4, CLASS_DATA.body.light, { knock: 10, shake: 2 });
+      }
       if (p.shield <= 0) {
         showToast('护体玄光破碎');
         if (p.capShieldBurst) explodeAt(p.x, p.y, 48, p.atk * p.damageMult * 1.2, '#c6e6ff', { knock: 12 });
