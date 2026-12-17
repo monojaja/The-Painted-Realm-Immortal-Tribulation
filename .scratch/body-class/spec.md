@@ -135,6 +135,7 @@ labels: [ready-for-agent]
 | `skillRadius` | 190 | 功法「磐石镇岳」冲击半径 |
 | `skillDamageMult` | 2.4 | 功法伤害倍率（乘 `atk × damageMult × skillPower`） |
 | `skillKnock` | 16 | 功法对非首领的击退力度 |
+| `punchDamageMult` | 0.86 | 拳掌与以其为基准的震波伤害倍率（校准近身普攻输出，使体修输出上限与远程三脉同档） |
 
 其余数值（各机缘各层的效果）写在机缘层定义里，沿用现有三层 schema。
 
