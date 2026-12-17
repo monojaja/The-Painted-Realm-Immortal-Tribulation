@@ -380,7 +380,9 @@
       splashRadius: 36,
       skillRadius: 190,
       skillDamageMult: 2.4,
-      skillKnock: 16
+      skillKnock: 16,
+      // 拳掌（及以其为基准的震波）伤害倍率：校准近身普攻输出，使体修输出上限与远程三脉同档。
+      punchDamageMult: 0.86
     }
   };
   function deepFreeze(o) {
@@ -5827,7 +5829,7 @@
         }
         if (p.capCritChain && !opts.noRelic) chainLightning(e.x, e.y, e, 2, p.atk * p.damageMult * 0.6);
         if (p.cls === 'body' && p.capQuakeCritWave && damageType === 'body' && !opts.noCapstone) {
-          bodyQuakeBurst(e.x, e.y, 44 * (p.areaMult || 1), p.atk * p.damageMult * 0.35, { knock: 5 });
+          bodyQuakeBurst(e.x, e.y, 44 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.35, { knock: 5 });
         }
         if (p.capCritEcho) {
           fireSword(e, { damage: { amount: p.atk * p.damageMult * 0.4, crit: false }, speedMult: 1.2, life: 0.8, pierce: 1 });
@@ -5931,7 +5933,7 @@
         }
         if (p.cls === 'body' && p.capQuakeShatter && damageType === 'body'
           && (e.stunT > 0 || e.slowT > 0 || e.freezeT > 0)) {
-          bodyQuakeBurst(e.x, e.y, 42 * (p.areaMult || 1), p.atk * p.damageMult * 0.35, { knock: 5 });
+          bodyQuakeBurst(e.x, e.y, 42 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.35, { knock: 5 });
         }
       }
       if (p.frostOnHit) {
@@ -6404,7 +6406,7 @@
     if (!p || !target) return;
     const d = CLASS_DATA.body;
     const radius = BALANCE.body.splashRadius * (p.areaMult || 1);
-    const base = p.atk * p.damageMult * 0.8;
+    const base = p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.8;
     attribute('trigger', {
       source: 'beng10', key: 'capBodyQuake', count: p.boonHitCount,
       target: target.type || (target.boss ? 'boss' : 'enemy'), damageType: 'body'
@@ -6429,7 +6431,7 @@
     if (!target || target.dead) return;
     const p = game.player;
     const d = CLASS_DATA.body;
-    const roll = rollDamage(1);
+    const roll = rollDamage(BALANCE.body.punchDamageMult);
     const angle = Math.atan2(target.y - p.y, target.x - p.x);
     const splashR = BALANCE.body.splashRadius * (p.areaMult || 1);
     // 出拳残影与拳风
@@ -6464,7 +6466,7 @@
       }
     }
     if (p.capQuakeEruption && (p.quakeEruptionT || 0) > 0) {
-      bodyQuakeBurst(target.x, target.y, 48 * (p.areaMult || 1), p.atk * p.damageMult * 0.5, { knock: 6 });
+      bodyQuakeBurst(target.x, target.y, 48 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.5, { knock: 6 });
     }
     addEffect('ring', {
       x: target.x, y: target.y, r0: 4, r1: splashR, color: d.light, life: 0.22, width: 1.5
@@ -6498,7 +6500,7 @@
       fire(target, baseAngle + (i % 2 ? 1 : -1) * (0.1 + i * 0.04));
     }
     if (p.cls === 'body' && p.capQuakeWave && p.attackCount % 4 === 0) {
-      bodyQuakeBurst(target.x, target.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * 0.5, { knock: 8 });
+      bodyQuakeBurst(target.x, target.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.5, { knock: 8 });
     }
     if (p.capTripleShot && p.attackCount % 3 === 0) {
       // 三连发：同一目标连射两柄后续飞剑。
@@ -7302,7 +7304,7 @@
         p.dashBlastPending = 0;
       }
       if (before > 0 && p.dashTime <= 0 && p.cls === 'body' && p.capQuakeDash) {
-        bodyQuakeBurst(p.x, p.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * 0.5, { knock: 8 });
+        bodyQuakeBurst(p.x, p.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.5, { knock: 8 });
       }
     } else {
       const mv = movementVector();
