@@ -681,7 +681,7 @@
     ['capRift', '剑修剑气逻辑（裂空）'],
     ['capTalisman', '符修战斗逻辑（符咒 / 符阵 / 连锁）'],
     ['capThunder', '雷修战斗逻辑（雷击 / 雷体 / 护盾）'],
-    ['capBody', '体修战斗逻辑（拳掌 / 罡气 / 功法）'],
+    ['capBody', '体修战斗逻辑（拳掌 / 崩拳 / 罡气 / 功法 / 震地）'],
     ['capStorm', '雷修风暴逻辑'],
     ['capOrbit', '环绕法剑逻辑'],
     ['capOrb', '环绕法剑逻辑'],
@@ -1881,7 +1881,55 @@
      ====================================================================== */
 
   /* ---------- 体修 · 崩拳（10） ---------- */
-  // [02] 崩拳机缘写在这里（保持在下方分隔线之上）。
+  // 崩拳：近战直伤与连击——伤害、暴击、攻速、重拳、破防、连续命中。
+  B('beng01', '寸劲', '寸', '攻伐', 'common', 'body', '崩拳', [
+    ['伤害 **+{dmg}%**', ['dmg', 0.10]],
+    ['伤害 **+{dmg}%**', ['dmg', 0.10]],
+    ['{cap}每第 {=4} 次命中造成双倍伤害', ['flag', 'capFourthDouble']]
+  ]);
+  B('beng02', '疾拳', '疾', '身法', 'common', 'body', '崩拳', [
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.05]],
+    ['{cap}每第 {=6} 次攻击额外出手一次', ['flag', 'capDoubleStrike']]
+  ]);
+  B('beng03', '破甲拳', '破', '攻伐', 'common', 'body', '崩拳', [
+    ['伤害 **+{dmg}%**', ['dmg', 0.08]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}拳掌破防：无视妖物护盾与减伤', ['flag', 'capBodyPierce']]
+  ]);
+  B('beng04', '暴拳', '暴', '心法', 'common', 'body', '崩拳', [
+    ['暴击率 **+{crit}%**，暴击伤害 **+{critDmg}%**', ['crit', 0.03], ['critDmg', 0.10]],
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['{cap}连续暴击伤害递增', ['flag', 'capCritRamp']]
+  ]);
+  B('beng05', '血勇', '勇', '体魄', 'common', 'body', '崩拳', [
+    ['暴击率 **+{crit}%**', ['crit', 0.03]],
+    ['暴击伤害 **+{critDmg}%**', ['critDmg', 0.12]],
+    ['{cap}暴击额外回复 {=2}% 最大气血', ['flag', 'capCritHeal']]
+  ]);
+  B('beng06', '碎甲', '碎', '攻伐', 'rare', 'body', '崩拳', [
+    ['对气血低于 {=30}% 的妖物伤害 **+{execute}%**', ['execute', 0.15]],
+    ['暴击率 **+{crit}%**', ['crit', 0.04]],
+    ['{cap}对精英与首领伤害 **+{=20}%**', ['flag', 'capBossDamage']]
+  ]);
+  B('beng07', '先手拳', '先', '攻伐', 'rare', 'body', '崩拳', [
+    ['对满血妖物伤害 **+{fullHp}%**', ['fullHp', 0.15]],
+    ['暴击伤害 **+{critDmg}%**', ['critDmg', 0.18]],
+    ['{cap}满血妖物首击必定暴击', ['flag', 'capFirstCrit']]
+  ]);
+  B('beng08', '连环崩', '连', '身法', 'rare', 'body', '崩拳', [
+    ['每次出拳额外追加 **{extraShots}** 拳', ['extraShots', 1]],
+    ['出招间隔 **-{atkSpd}%**', ['atkSpd', 0.06]],
+    ['{cap}暴击时获得 {=1} 点护盾', ['flag', 'capCritShield']]
+  ]);
+  B('beng09', '崩山劲', '山', '功法', 'rare', 'body', '崩拳', [
+    ['功法伤害 **+{skillDmg}%**', ['skillDmg', 0.12]],
+    ['功法冷却 **-{skillCd}%**', ['skillCd', 0.05]],
+    ['{cap}功法暴击率 **+{=15}%**', ['flag', 'capSkillCrit']]
+  ]);
+  B('beng10', '崩岳拳', '岳', '攻伐', 'epic', 'body', '崩拳', [
+    ['每第 {=5} 次命中引发崩拳震波，对周围妖物造成 **{=80}%** 拳掌伤害', ['flag', 'capBodyQuake']]
+  ]);
 
   // ----------------------------------------------------------------------
   // ----------------------------------------------------------------------
@@ -4344,7 +4392,7 @@
      ============================================================ */
   const DAO_KIND_ORDER = ['攻伐', '身法', '体魄', '术法', '功法', '心法', '功能', '奇遇'];
   // 效果无法被数值行解释的秘品：机制本身（剑雨 / 符阵 / 闪避震波 / 暴击引雷 / 环绕法剑）。
-  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09', 'quake10']);
+  const DAO_MECHANIC_EPICS = new Set(['dashMaster', 'fly08', 'form08', 'thundercrit', 'array09', 'beng10', 'quake10']);
   const UPGRADE_BY_ID = new Map(UPGRADES.map((u) => [u.id, u]));
   const UPGRADE_ORDER = new Map(UPGRADES.map((u, i) => [u.id, i]));
 
@@ -5636,8 +5684,10 @@
       }
     }
     if (p.capFirstCrit && e.hp >= e.maxHp - 0.01 && !opts.crit) { opts.crit = true; dmg *= p.critMult; }
-    if (e.dmgReduction) dmg *= 1 - e.dmgReduction;
-    if (e.shield > 0) {
+    // 崩拳 · 破防：体修拳掌无视妖物护盾与减伤。
+    const bodyPierce = !!p.capBodyPierce && p.cls === 'body' && damageType === 'body';
+    if (e.dmgReduction && !bodyPierce) dmg *= 1 - e.dmgReduction;
+    if (e.shield > 0 && !bodyPierce) {
       dmg *= 1 - (e.shieldReduction || 0);
       const absorbed = Math.min(e.shield, dmg);
       e.shield -= absorbed;
@@ -5855,6 +5905,10 @@
     }
     if (e.hp <= 0) killEnemy(e);
     else checkBossPhase(e);
+    // 崩拳 · 崩岳拳：每第 5 次命中引发近身震波。
+    if (p.capBodyQuake && p.cls === 'body' && damageType === 'body' && directHit && p.boonHitCount % 5 === 0) {
+      bodyQuake(e);
+    }
     return shown;
   }
 
@@ -6286,6 +6340,31 @@
         color: d.light, knock: opts.knock ?? 6, fromX: x, fromY: y,
         damageType: 'body', noCapstone: true, noRelic: true, silentParticles: true
       });
+    }
+  }
+
+  // 崩拳圆满：每第 5 次命中在目标周围释放一次短距震波（不进入命中计数）。
+  function bodyQuake(target) {
+    const p = game.player;
+    if (!p || !target) return;
+    const d = CLASS_DATA.body;
+    const radius = BALANCE.body.splashRadius * (p.areaMult || 1);
+    const base = p.atk * p.damageMult * 0.8;
+    attribute('trigger', {
+      source: 'beng10', key: 'capBodyQuake', count: p.boonHitCount,
+      target: target.type || (target.boss ? 'boss' : 'enemy'), damageType: 'body'
+    });
+    addEffect('ring', { x: target.x, y: target.y, r0: 4, r1: radius, color: d.light, life: 0.26, width: 2 });
+    spawnParticles(target.x, target.y, d.light, 12, 95, 2.2, 0.4, { drag: 2.6, glow: true });
+    screenShake(1.8);
+    for (const o of game.enemies) {
+      if (o.dead || o === target) continue;
+      if (dist(o.x, o.y, target.x, target.y) <= radius + o.r) {
+        const crit = Math.random() < p.critChance;
+        damageEnemy(o, base * (crit ? p.critMult : 1), {
+          crit, color: d.light, knock: 5, noCapstone: true, noRelic: true, damageType: 'body'
+        });
+      }
     }
   }
 
