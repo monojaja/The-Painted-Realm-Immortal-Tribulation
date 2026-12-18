@@ -932,6 +932,60 @@ body.is-playing .touch-zone {
   cursor: default;
 }
 
+/* 第三阶段 · 融合神通：悟道页候选区之外的独立参悟入口（不占候选卡位）。 */
+.fusion-offer {
+  flex: 1 0 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45em .9em;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: .52em .78em;
+  border: 1px solid rgba(241, 213, 155, .52);
+  background: linear-gradient(105deg, rgba(54, 42, 23, .94), rgba(14, 22, 19, .96));
+  color: var(--text-primary);
+  text-align: left;
+  box-shadow: inset 0 0 22px rgba(241, 213, 155, .07);
+}
+.fusion-offer[hidden],
+.fusion-offer.is-hidden { display: none; }
+.fusion-copy { flex: 1 1 auto; min-width: 0; }
+.fusion-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: .18em .55em; }
+.fusion-kind { color: var(--text-muted); font-size: max(.66em, 10.5px); letter-spacing: .14em; }
+.fusion-name { color: var(--gold-soft); font-family: var(--font-kai); font-size: max(.9em, 13px); font-weight: 600; letter-spacing: .12em; }
+.fusion-desc { margin: .18em 0 0; color: var(--text-secondary); font-size: max(.72em, 11px); line-height: 1.55; overflow-wrap: anywhere; }
+.fusion-req { margin: .1em 0 0; color: var(--text-muted); font-size: max(.68em, 10.5px); line-height: 1.5; overflow-wrap: anywhere; }
+.fusion-req b { color: var(--text-primary); font-weight: 500; white-space: nowrap; }
+.fusion-side { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: .3em; min-width: 0; }
+.fusion-cost { color: var(--gold-soft); font-size: max(.68em, 10.5px); letter-spacing: .06em; white-space: nowrap; }
+.fusion-learn-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+  padding: .5em 1.15em;
+  border: 1px solid rgba(241, 213, 155, .62);
+  background: rgba(74, 48, 24, .86);
+  color: #f7ead0;
+  font-family: var(--font-kai);
+  font-size: max(.8em, 12px);
+  letter-spacing: .12em;
+  cursor: pointer;
+  transition: border-color .18s ease, background .18s ease, color .18s ease;
+}
+.fusion-learn-btn:hover {
+  border-color: var(--gold-soft);
+  background: rgba(96, 62, 30, .92);
+  color: #fff4dd;
+}
+.fusion-learn-btn:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 2px;
+  border-color: var(--gold-soft);
+}
+
 .modal-tabs {
   display: none;
   align-items: center;
@@ -3526,7 +3580,12 @@ body.is-playing .touch-zone {
   .upgrade-lock-btn { min-height: 36px; padding: .4em .9em; font-size: 12px; }
 }
 
+@media (max-width: 900px), (max-height: 610px) {
+  .levelup-modal { max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+}
 @media (max-width: 700px) {
+  .fusion-offer { flex-direction: column; align-items: stretch; gap: .45em; }
+  .fusion-side { flex-direction: row; align-items: center; justify-content: space-between; width: 100%; }
   .starter-grid,
   .interlude-grid,
   .upgrade-grid,
@@ -4031,6 +4090,7 @@ body.is-portrait-battle .toast {
   }
   .modal-tab,
   .reroll-btn,
+  .fusion-learn-btn,
   .ghost-button.tiny {
     min-height: 44px;
   }

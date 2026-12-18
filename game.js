@@ -229,6 +229,7 @@
     toast: $('toast'),
     banner: $('banner'),
     upgradeGrid: $('upgrade-grid'),
+    fusionOffer: $('fusion-offer'),
     rerollBtn: $('reroll-btn'),
     rerollNote: $('reroll-note'),
     luLevel: $('lu-level'),
@@ -390,7 +391,20 @@
       skillDamageMult: 2.4,
       skillKnock: 16,
       // 拳掌（及以其为基准的震波）伤害倍率：校准近身普攻输出，使体修输出上限与远程三脉同档。
-      punchDamageMult: 0.86
+      punchDamageMult: 0.86,
+      // 第三阶段「万法相生」体修试点：自然联动与融合神通数值集中于此，原有字段不变。
+      synergy: {
+        minGangqiStacks: 1,
+        maxShieldReturn: 3
+      },
+      gangzhen: {
+        minStacks: 2,
+        cooldown: 2,
+        radius: 56,
+        damageMult: 0.6,
+        knock: 8,
+        skillSuffix: '·罡震'
+      }
     }
   };
   function deepFreeze(o) {
@@ -431,6 +445,98 @@
       skill: '磐石镇岳', skillGlyph: '岳', skillMax: 9.5
     }
   };
+
+  // 融合神通登记（第三阶段 · 万法相生）：判定、文案、道基、HUD 与探针共用这一份定义；
+  // 所有可校准数值来自 BALANCE.body.gangzhen，本期只登记体修「罡震共鸣」一条。
+  const FUSIONS = deepFreeze([
+    (() => {
+      const gz = BALANCE.body.gangzhen;
+      const skillName = `${CLASS_DATA.body.skill}${gz.skillSuffix}`;
+      return {
+        id: 'gangzhen',
+        name: '罡震共鸣',
+        category: '融合神通',
+        cls: 'body',
+        requires: [
+          { branch: '罡气', minStacks: gz.minStacks },
+          { branch: '震地', minStacks: gz.minStacks }
+        ],
+        desc: `护盾实际吸收伤害时释放一圈罡震冲击波（拳掌 ${Math.round(gz.damageMult * 100)}% 伤害、半径 ${gz.radius}、击退 ${gz.knock}，随范围倍率），冷却 ${gz.cooldown} 秒；施放「${CLASS_DATA.body.skill}」时额外释放一次并强化为「${skillName}」。不暴击，不触发追加效果。`,
+        skillBaseName: CLASS_DATA.body.skill,
+        skillName,
+        skillSuffix: gz.skillSuffix,
+        costLabel: '放弃本次选卡',
+        actionLabel: '参悟融合',
+        cooldown: gz.cooldown,
+        radius: gz.radius,
+        damageMult: gz.damageMult,
+        knock: gz.knock
+      };
+    })()
+  ]);
+  const FUSION_BY_ID = new Map(FUSIONS.map((f) => [f.id, f]));
+
+  function fusionById(id) {
+    return id ? (FUSION_BY_ID.get(id) || null) : null;
+  }
+
+  function branchStackCount(p, branch) {
+    if (!p || !branch || !p.taken) return 0;
+    let total = 0;
+    for (const u of UPGRADES) {
+      if (!u || u.branch !== branch) continue;
+      if (Array.isArray(u.classes) && u.classes.length && !u.classes.includes(p.cls)) continue;
+      if (Array.isArray(u.requires) && u.requires.length && !u.requires.includes(p.cls)) continue;
+      const stack = Number(p.taken[u.id]) || 0;
+      if (stack > 0) total += Math.floor(stack);
+    }
+    return total;
+  }
+
+  function branchStacks(p) {
+    return { 罡气: branchStackCount(p, '罡气'), 震地: branchStackCount(p, '震地') };
+  }
+
+  function learnedFusions(p) {
+    if (!p || !Array.isArray(p.fusions)) return [];
+    const out = [];
+    for (const id of p.fusions) {
+      const f = fusionById(id);
+      if (f && (!f.cls || f.cls === p.cls)) out.push(f);
+    }
+    return out;
+  }
+
+  function hasLearnedFusion(p, id) {
+    if (!p || !Array.isArray(p.fusions)) return false;
+    return p.fusions.includes(id);
+  }
+
+  function fusionSkillName(p) {
+    if (!p) return '';
+    const f = learnedFusions(p).find((x) => x.skillName);
+    return f ? f.skillName : '';
+  }
+
+  function fusionRequirementsMet(p, f) {
+    if (!p || !f || p.cls !== f.cls) return false;
+    return (f.requires || []).every((req) => branchStackCount(p, req.branch) >= req.minStacks);
+  }
+
+  // 仅正常悟道且本次有候选卡时可参悟；纯读取，不消耗随机数、不改候选/保底/重掷。
+  function fusionAvailable(p, f) {
+    if (!p || !f || game.state !== 'levelup' || game.previewingBoon) return false;
+    if (!Array.isArray(game.choices) || !game.choices.length) return false;
+    if (hasLearnedFusion(p, f.id)) return false;
+    return fusionRequirementsMet(p, f);
+  }
+
+  function availableFusionFor(p) {
+    for (const f of FUSIONS) {
+      if (fusionAvailable(p, f)) return f;
+    }
+    return null;
+  }
 
   const ENEMY_TYPES = {
     inkling: { name: '墨魈', hp: 24, speed: 47, damage: 8, r: 7, xp: 4, color: '#0c1211', accent: '#c24c3c' },
@@ -2387,6 +2493,7 @@
     visualTime: 0,
     choices: [],
     lockedBoonId: null,
+    previewingBoon: false,
     muted: false
   };
 
@@ -2412,6 +2519,7 @@
       hpTextIsHtml: null,
       xpWidth: null,
       levelText: null,
+      artName: null,
       lowHp: null,
       bossActive: null,
       bossName: null,
@@ -3283,6 +3391,8 @@
       critThunder: false, sampleCapstone: false, taken: {}, upgradeCount: 0, lastHurt: 0,
       // 本局机缘池：只开两条支脉 + 本脉通用 + 随机通用；重掷与保底按局重置。
       boonPool: null, openBranches: [], path: null, boonPity: 0, rerolls: BALANCE.boons.rerolls,
+      // 融合神通仅属本局：已悟 id 与罡震剩余冷却，新局/重开/回山门归零，不写入存档。
+      fusions: [], fusionCd: 0,
       // 200 条机缘共用的数值字段；capX 类质变标记在触发时动态写入，未写入即为 falsy。
       extraShots: 0, explodeChance: 0, frostNovaChance: 0, formationTimerMax: 0,
       chainJumps: 0, chainDamage: 0, stormChance: 0, damageReduction: 0, thorns: 0,
@@ -3515,6 +3625,7 @@
     game.hitstop = 0;
     game.choices = [];
     game.lockedBoonId = null;
+    game.previewingBoon = false;
   }
 
   /* ============================================================
@@ -4110,7 +4221,9 @@
     resetHudCache();
     syncBossHud({ active: false });
     screenStack.setBase('title', { fallbackFocus: dom.startBtn });
-    selectClass(CLASS_DATA[pathPref.cls] ? pathPref.cls : 'sword');
+    const homeCls = CLASS_DATA[pathPref.cls] ? pathPref.cls : 'sword';
+    selectClass(homeCls);
+    dom.artName.textContent = CLASS_DATA[homeCls].skill;
     renderMetaUI();
   }
 
@@ -5262,7 +5375,11 @@
     const relics = (p.relics || []).map((id) => relicById(id)).filter(Boolean)
       .map((r) => ({ name: r.name, desc: r.desc }));
     const links = daoTagLinks(p);
-    return { conditions, capstones, epics, relics, links };
+    const fusions = learnedFusions(p).map((f) => ({
+      name: f.name,
+      desc: `${f.desc} 当前强化功法：${f.skillName}。`
+    }));
+    return { conditions, capstones, epics, relics, links, fusions };
   }
 
   function daoAnomalyGroup(key, title, rows, note = '') {
@@ -5502,6 +5619,7 @@
     const anomalyHtml = daoAnomalyGroup('condition', '条件加成', anomalies.conditions)
       + daoAnomalyGroup('capstone', '圆满质变', anomalies.capstones)
       + daoAnomalyGroup('epic', '秘品', anomalies.epics)
+      + daoAnomalyGroup('fusion', '融合神通', anomalies.fusions)
       + daoAnomalyGroup('relic', '遗物被动', anomalies.relics)
       + daoAnomalyGroup('link', '同标关联',
         anomalies.links.map((l) => ({ name: l.tag, desc: l.names.join('、') })),
@@ -6165,6 +6283,11 @@
       dom.levelText.textContent = levelStr;
       hudCache.levelText = levelStr;
     }
+    const artNameStr = fusionSkillName(p) || CLASS_DATA[p.cls].skill;
+    if (artNameStr !== hudCache.artName) {
+      dom.artName.textContent = artNameStr;
+      hudCache.artName = artNameStr;
+    }
     const isLowHp = p.hp / p.maxHp <= 0.28;
     if (isLowHp !== hudCache.lowHp) {
       dom.hud.classList.toggle('low-hp', isLowHp);
@@ -6669,6 +6792,42 @@
     updateLockButtons();
   }
 
+  function renderFusionOffer() {
+    const offer = dom.fusionOffer;
+    if (!offer) return;
+    const wasFocused = !!(document.activeElement && document.activeElement.dataset
+      && document.activeElement.dataset.fusionAction === '1');
+    const p = game.player;
+    const f = availableFusionFor(p);
+    if (!f) {
+      offer.hidden = true;
+      offer.setAttribute('aria-hidden', 'true');
+      offer.classList.add('is-hidden');
+      offer.dataset.fusionId = '';
+      offer.innerHTML = '';
+      return;
+    }
+    const stacks = branchStacks(p);
+    const progress = f.requires.map((req) =>
+      `${req.branch} <b>${stacks[req.branch] || 0} / ${req.minStacks} 层</b>`).join(' · ');
+    offer.hidden = false;
+    offer.removeAttribute('aria-hidden');
+    offer.classList.remove('is-hidden');
+    offer.dataset.fusionId = f.id;
+    offer.innerHTML = `<div class="fusion-copy">
+      <div class="fusion-head"><span class="fusion-kind">${f.category}</span><b class="fusion-name">${f.name}</b></div>
+      <p class="fusion-desc">${f.desc}</p>
+      <p class="fusion-req">支脉进度：${progress}</p>
+    </div>
+    <div class="fusion-side">
+      <span class="fusion-cost">${f.costLabel}</span>
+      <button class="fusion-learn-btn" type="button" data-fusion-action="1" aria-label="${f.actionLabel}：${f.name}" title="${f.actionLabel}（${f.costLabel}）">${f.actionLabel}</button>
+    </div>`;
+    const btn = offer.querySelector('.fusion-learn-btn');
+    bindGuardedClick(btn, () => chooseFusion(f.id));
+    if (wasFocused && btn) btn.focus();
+  }
+
   function renderUpgradeChoices() {
     lastChoicePageChangeClick = null;
     dom.upgradeGrid.classList.toggle('four', game.choices.length === 4);
@@ -6679,6 +6838,26 @@
     bindUpgradeDetailToggles(dom.upgradeGrid);
     bindUpgradeLockToggles(dom.upgradeGrid);
     updateRerollButton();
+    renderFusionOffer();
+  }
+
+  function chooseFusion(fusionId = null) {
+    if (game.state !== 'levelup') return false;
+    const p = game.player;
+    if (!p || game.previewingBoon) return false;
+    if (!Array.isArray(game.choices) || !game.choices.length) return false;
+    const f = fusionId ? fusionById(fusionId) : availableFusionFor(p);
+    if (!f || !fusionAvailable(p, f)) return false;
+    if (!Array.isArray(p.fusions)) p.fusions = [];
+    game.lockedBoonId = null;
+    p.fusions.push(f.id);
+    game.state = 'playing';
+    screenStack.popModal('levelup');
+    renderFusionOffer();
+    showToast(`悟得${f.category} · ${f.name}`);
+    if (game.pendingInterludeLevel) gainXp(0, { interlude: true });
+    updateHud();
+    return true;
   }
 
   function rerollChoices() {
@@ -6724,6 +6903,7 @@
   function showLevelUp(choices = null, opts = {}) {
     const p = game.player;
     game.lockedBoonId = null;
+    game.previewingBoon = false;
     if (!opts.preview) p.hp = Math.min(p.maxHp, p.hp + 8);
     game.choices = choices || makeUpgradeChoices({ forceOwned: !!opts.forceOwned });
     // 本次悟道已出现「已持有且未圆满」，下一次保底从零开始计。
@@ -6731,6 +6911,7 @@
     if (!game.choices.length) {
       // 所有词条皆已圆满：无道可悟，回复气血后直接继续，避免停在空界面。
       p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.2);
+      renderFusionOffer();
       updateHud();
       showToast('诸法已尽 · 气血回复');
       return;
@@ -6772,6 +6953,7 @@
     applyUpgradeEffect(u);
     game.state = 'playing';
     screenStack.popModal('levelup');
+    renderFusionOffer();
     showToast(`悟得 · ${u.name}${isCapstone ? '·圆满' : ''}`);
     if (game.pendingInterludeLevel) gainXp(0, { interlude: true });
     updateHud();
@@ -7028,7 +7210,7 @@
         });
       }
     }
-    if (p.capFirstCrit && e.hp >= e.maxHp - 0.01 && !opts.crit) { opts.crit = true; dmg *= p.critMult; }
+    if (!opts.noCrit && p.capFirstCrit && e.hp >= e.maxHp - 0.01 && !opts.crit) { opts.crit = true; dmg *= p.critMult; }
     // 崩拳 · 破防：体修拳掌（显式标记 bodyPunch）无视妖物护盾与减伤；功法与震波不穿透。
     const bodyPierce = !!p.capBodyPierce && p.cls === 'body' && damageType === 'body' && !!opts.bodyPunch;
     if (e.dmgReduction && !bodyPierce) dmg *= 1 - e.dmgReduction;
@@ -7244,7 +7426,7 @@
       const kn = opts.knock ?? 5;
       e.x += (kx / kl) * kn;
       e.y += (ky / kl) * kn;
-      if (p.capQuakeKnockStun && p.cls === 'body' && damageType === 'body' && kn >= 4) {
+      if (!opts.noSecondary && p.capQuakeKnockStun && p.cls === 'body' && damageType === 'body' && kn >= 4) {
         e.stunT = Math.max(e.stunT || 0, 0.3);
       }
     }
@@ -7676,18 +7858,74 @@
     return nearestEnemy(p.x, p.y, 380);
   }
 
+  function learnedGangzhen(p) {
+    if (!p || p.cls !== 'body') return null;
+    const f = fusionById('gangzhen');
+    return f && hasLearnedFusion(p, f.id) ? f : null;
+  }
+
+  // 融合神通「罡震回响」：固定小范围体修波，不暴击、不触发追加/回罡/二次冲击。
+  function releaseGangzhen(p, f = learnedGangzhen(p)) {
+    if (!p || !f) return 0;
+    const d = CLASS_DATA.body;
+    const x = p.x;
+    const y = p.y;
+    const radius = f.radius * (p.areaMult || 1);
+    const damage = p.atk * p.damageMult * BALANCE.body.punchDamageMult * f.damageMult;
+    addEffect('ring', { x, y, r0: 6, r1: radius, color: d.light, life: 0.3, width: 1.8 });
+    spawnParticles(x, y, d.light, 8, 80, 2, 0.32, { drag: 2.6, glow: true });
+    const hit = new Set();
+    for (const e of game.enemies) {
+      if (e.dead || dist(e.x, e.y, x, y) > radius + e.r) continue;
+      const shown = damageEnemy(e, damage, {
+        color: d.light, knock: f.knock, fromX: x, fromY: y,
+        damageType: 'body', crit: false, dot: true, noCrit: true,
+        noCapstone: true, noRelic: true, noSecondary: true, silentParticles: true
+      });
+      if (shown > 0) hit.add(e);
+    }
+    return hit.size;
+  }
+
+  function triggerGangzhenOnAbsorb(p) {
+    if (!p || game.state !== 'playing' || p.hp <= 0) return false;
+    const f = learnedGangzhen(p);
+    if (!f || (p.fusionCd || 0) > 0) return false;
+    releaseGangzhen(p, f);
+    p.fusionCd = f.cooldown;
+    return true;
+  }
+
+  // 自然联动「震地回罡」：体修已悟罡气支脉至少一层时，每道震地冲击按实际命中的
+  // 不同妖物各回复 1 点护盾，单道至多 3 点；只补到现有 shieldMax 以内，不提高上限。
+  function applyQuakeShieldReturn(p, hitCount) {
+    if (!p || p.cls !== 'body' || !(hitCount > 0)) return 0;
+    const syn = BALANCE.body.synergy;
+    if (branchStackCount(p, '罡气') < syn.minGangqiStacks) return 0;
+    const before = p.shield || 0;
+    const cap = Math.max(0, p.shieldMax || 0);
+    if (before >= cap) return 0;
+    const gain = Math.min(syn.maxShieldReturn, hitCount);
+    p.shield = Math.min(cap, before + gain);
+    return p.shield - before;
+  }
+
   // 体修震地冲击波：近身 AOE，不产生弹道。用于震地支脉的追加震波 / 余震 / 震裂。
+  // noNaturalSynergy 用于排除震步闪避波与后续融合罡震，避免计入自然联动。
   function bodyQuakeBurst(x, y, radius, damage, opts = {}) {
     const d = CLASS_DATA.body;
     addEffect('ring', { x, y, r0: 6, r1: radius, color: d.light, life: 0.3, width: 1.8 });
     spawnParticles(x, y, d.light, 8, 80, 2, 0.32, { drag: 2.6, glow: true });
+    const hit = new Set();
     for (const e of game.enemies) {
       if (e.dead || dist(e.x, e.y, x, y) > radius + e.r) continue;
-      damageEnemy(e, damage, {
+      const shown = damageEnemy(e, damage, {
         color: d.light, knock: opts.knock ?? 6, fromX: x, fromY: y,
         damageType: 'body', noCapstone: true, noRelic: true, silentParticles: true
       });
+      if (shown > 0) hit.add(e);
     }
+    if (!opts.noNaturalSynergy) applyQuakeShieldReturn(game.player, hit.size);
   }
 
   // 崩拳圆满：每第 5 次命中在目标周围释放一次短距震波（不进入命中计数）。
@@ -8033,6 +8271,14 @@
         }
       });
     }
+    // 融合强化：原生功法与既有圆满全部结算后，额外释放一次罡震并重置 2 秒冷却。
+    if (p.cls === 'body') {
+      const gf = learnedGangzhen(p);
+      if (gf) {
+        releaseGangzhen(p, gf);
+        p.fusionCd = gf.cooldown;
+      }
+    }
   }
 
   function enrageBoss(boss) {
@@ -8110,9 +8356,10 @@
       addEffect('ring', { x: p.x, y: p.y, r0: 8, r1: 26, color: CLASS_DATA.thunder.light, life: 0.35, width: 2 });
       addText(p.x, p.y - 20, '雷魄护体', CLASS_DATA.thunder.light, 8, 0.7, -18);
     }
+    let absorbed = 0;
     if (p.shield > 0) {
       const shieldBefore = p.shield;
-      const absorbed = Math.min(p.shield, dmg);
+      absorbed = Math.min(p.shield, dmg);
       p.shield -= absorbed;
       const shieldBroken = p.shield === 0; // 金钟反震反杀可能立刻回盾。
       dmg -= absorbed;
@@ -8205,12 +8452,14 @@
         showToast('续命灯 · 每章一次');
         addEffect('ring', { x: p.x, y: p.y, r0: 6, r1: 52, color: '#f1d59b', life: 0.7, width: 2.4 });
         spawnParticles(p.x, p.y, '#f1d59b', 26, 90, 2.4, 0.9, { drag: 1.8, glow: true });
-        return;
+      } else {
+        p.hp = 0;
+        if (hit) hit.fatal = true;
+        endRun(false);
       }
-      p.hp = 0;
-      if (hit) hit.fatal = true;
-      endRun(false);
     }
+    // 罡震回响在原生护盾吸收、破盾/反震与续命结算之后才判定；道陨或已中止则不触发。
+    if (absorbed > 0) triggerGangzhenOnAbsorb(p);
   }
 
   /* ============================================================
@@ -8622,6 +8871,7 @@
     p.quakeEruptionT = Math.max(0, (p.quakeEruptionT || 0) - dt);
     p.bodyDashT = Math.max(0, (p.bodyDashT || 0) - dt);
     p.bodySkillT = Math.max(0, (p.bodySkillT || 0) - dt);
+    p.fusionCd = Math.max(0, (p.fusionCd || 0) - dt);
     if (p.capThunderRegen && p.hp < p.maxHp) p.hp = Math.min(p.maxHp, p.hp + dt * 1.5);
     if (p.shieldMax > 0 && p.shield < p.shieldMax && p.shieldTimer <= 0) {
       p.shield = Math.min(p.shieldMax, p.shield + dt * (12 + (p.shieldRegen || 0) + (p.shieldRegenBonus ? 12 : 0)));
@@ -8653,7 +8903,7 @@
         p.dashBlastPending = 0;
       }
       if (before > 0 && p.dashTime <= 0 && p.cls === 'body' && p.capQuakeDash) {
-        bodyQuakeBurst(p.x, p.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.5, { knock: 8 });
+        bodyQuakeBurst(p.x, p.y, 56 * (p.areaMult || 1), p.atk * p.damageMult * BALANCE.body.punchDamageMult * 0.5, { knock: 8, noNaturalSynergy: true });
       }
     } else {
       const mv = movementVector();
@@ -14316,6 +14566,39 @@
       if (!player) return null;
       return daoAnomalies(player);
     },
+    branchStacks(player = game.player) {
+      return player ? branchStacks(player) : { 罡气: 0, 震地: 0 };
+    },
+    fusionStatus(player = game.player) {
+      const f = FUSIONS[0];
+      const p = player;
+      const stacks = p ? branchStacks(p) : { 罡气: 0, 震地: 0 };
+      const learnedIds = p ? learnedFusions(p).map((x) => x.id) : [];
+      const visible = !!(dom.fusionOffer && !dom.fusionOffer.hidden
+        && !dom.fusionOffer.classList.contains('is-hidden'));
+      return {
+        id: f.id,
+        name: f.name,
+        category: f.category,
+        learned: learnedIds.includes(f.id),
+        learnedIds,
+        stacks,
+        requirementsMet: p ? fusionRequirementsMet(p, f) : false,
+        eligible: p ? fusionAvailable(p, f) : false,
+        visible,
+        cooldown: p ? (Number(p.fusionCd) || 0) : 0,
+        cooldownMax: f.cooldown,
+        skillName: fusionSkillName(p) || (p && CLASS_DATA[p.cls] ? CLASS_DATA[p.cls].skill : '')
+      };
+    },
+    setFusionCooldown(seconds) {
+      const p = game.player;
+      if (!p) return 0;
+      const max = FUSIONS[0].cooldown;
+      const v = Math.max(0, Math.min(max, Number(seconds) || 0));
+      p.fusionCd = v;
+      return v;
+    },
     attributionEnable(opts = {}) {
       attributionOn = true;
       attributionStrict = !!opts.strict;
@@ -14477,6 +14760,7 @@
     resetJoystick,
     relics: RELICS,
     upgrades: UPGRADES,
+    fusions: FUSIONS,
     daoStats,
     daoOtherStats,
     renderDaojiPanel,
@@ -14499,9 +14783,11 @@
       const u = UPGRADES.find((x) => x.id === id);
       if (!u || !game.player) return false;
       game.lockedBoonId = null;
+      game.previewingBoon = true;
       dom.upgradeGrid.innerHTML = upgradeCardHtml(u, 0, { kind: 'upgrade', detailPrefix: 'preview' });
       bindUpgradeDetailToggles(dom.upgradeGrid);
       game.choices = [u];
+      renderFusionOffer();
       return true;
     },
     spawnBoss: () => {
