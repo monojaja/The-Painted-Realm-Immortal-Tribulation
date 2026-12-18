@@ -11,8 +11,15 @@
   const TAU = Math.PI * 2;
   const ARENA = { l: 30, r: 610, t: 88, b: 306 };
   const SAVE_KEY = 'ink-rogue-save-v1';
+  const SAVE_VERSION = 2;
+  const SAVE_BACKUP_KEY = 'ink-rogue-save-v1-backup';
+  const SAVE_CORRUPT_KEY = 'ink-rogue-save-v1-corrupt';
+  const CHECKPOINT_KEY = 'ink-rogue-checkpoint-v1';
+  const HISTORY_LIMIT = 40;
   const AUDIO_PREF_KEY = 'ink_rogue_audio_v1';
   const UI_PREF_KEY = 'ink-rogue-ui-v1';
+  const DISPLAY_PREF_KEY = 'ink-rogue-display-v1';
+  const TIPS_KEY = 'ink-rogue-tips-v1';
   const AUDIO_BASE_GAIN = 0.22;
   const CHAPTERS = [
     {
@@ -173,9 +180,31 @@
   }
 
   let rng = Math.random;
+  let rngManualSeed = null;
   function setRng(seed) {
     rng = seed == null ? Math.random : mulberry32(seed);
+    rngManualSeed = seed == null ? null : (Number(seed) >>> 0);
     return seed;
+  }
+
+  function parseSeedText(raw) {
+    const text = String(raw == null ? '' : raw).trim();
+    if (!text) return { empty: true, seed: null, valid: true };
+    let value = null;
+    if (/^0x[0-9a-fA-F]{1,8}$/.test(text)) value = parseInt(text.slice(2), 16);
+    else if (/^[0-9]{1,10}$/.test(text)) value = Number(text);
+    if (!Number.isFinite(value) || value < 0 || value > 0xFFFFFFFF) {
+      return { empty: false, seed: null, valid: false };
+    }
+    return { empty: false, seed: value >>> 0, valid: true };
+  }
+
+  function randomRunSeed() {
+    return ((Math.random() * 0xFFFFFFFF) >>> 0) || 1;
+  }
+
+  function fmtSeed(seed) {
+    return String((Number(seed) >>> 0));
   }
 
   /* ============================================================
@@ -258,6 +287,26 @@
     endChapter: $('end-chapter'),
     endDao: $('end-dao'),
     endUnlock: $('end-unlock'),
+    endSeed: $('end-seed'),
+    endSeedCopy: $('end-seed-copy'),
+    endSeedNote: $('end-seed-note'),
+    recordScreen: $('record-screen'),
+    recordModal: $('record-modal'),
+    recordCloseBtn: $('record-close-btn'),
+    recordTabs: $('record-tabs'),
+    recordBody: $('record-body'),
+    recordPanelHistory: $('record-panel-history'),
+    recordPanelCodex: $('record-panel-codex'),
+    recordPanelAchievements: $('record-panel-achievements'),
+    recordPanelSave: $('record-panel-save'),
+    openRecordBtn: $('open-record-btn'),
+    recordBadge: $('record-badge'),
+    checkpointRow: $('checkpoint-row'),
+    checkpointText: $('checkpoint-text'),
+    metaIssue: $('meta-issue'),
+    resumeCheckpointBtn: $('resume-checkpoint-btn'),
+    seedInput: $('seed-input'),
+    seedMsg: $('seed-msg'),
     muteBtn: $('mute-btn'),
     pauseBtn: $('pause-btn'),
     touchZone: $('touch-zone'),
@@ -2461,43 +2510,634 @@
     }
   };
 
+  const CLASS_KEYS = ['sword', 'talisman', 'thunder', 'body'];
+
+  const ACHIEVEMENTS = deepFreeze([
+    { id: 'firstRun', name: '初入墨境', glyph: '初', desc: '完成一局试炼（无论道成或道陨）。' },
+    { id: 'firstVictory', name: '五章道成', glyph: '成', desc: '首次渡尽五章，道成通关。' },
+    { id: 'fourSchools', name: '四脉同证', glyph: '脉', desc: '四脉各自完成一次五章道成。' },
+    { id: 'slayer100', name: '百妖斩', glyph: '百', desc: '在任意一局中斩妖达到 100。' },
+    { id: 'slayer1000', name: '千妖斩', glyph: '千', desc: '轮回录累计斩妖达到 1000。' },
+    { id: 'tombReach', name: '剑冢留痕', glyph: '冢', desc: '任意一局抵达第三章 · 剑冢。' },
+    { id: 'tier2Clear', name: '二劫已渡', glyph: '劫', desc: '在二劫难度下完成一次五章道成。' },
+    { id: 'fusionFirst', name: '融会贯通', glyph: '融', desc: '在一局中参悟任意一门融合神通。' },
+    { id: 'codexCollector', name: '博览群法', glyph: '藏', desc: '道藏收录 60 条机缘或全部 20 件遗物。' }
+  ]);
+  const ACHIEVEMENT_BY_ID = new Map(ACHIEVEMENTS.map((a) => [a.id, a]));
+
+  const UPGRADE_ID_SET = new Set(UPGRADES.map((u) => u.id));
+  const RELIC_ID_SET = new Set(RELICS.map((r) => r.id));
+  const FUSION_ID_SET = new Set(FUSIONS.map((f) => f.id));
+  const ENEMY_ID_SET = new Set(Object.keys(ENEMY_TYPES));
+  const CODEX_DEFS = [
+    { kind: 'boons', ids: UPGRADE_ID_SET },
+    { kind: 'relics', ids: RELIC_ID_SET },
+    { kind: 'enemies', ids: ENEMY_ID_SET },
+    { kind: 'fusions', ids: FUSION_ID_SET }
+  ];
+
+  const DEFAULT_BEST = { chapter: 1, kills: 0, time: 0 };
+
+  function defaultClassStats() {
+    return { runs: 0, clears: 0, victories: 0, bestChapter: 0, bestKills: 0, bestTime: 0 };
+  }
+
+  function defaultStats() {
+    const byClass = {};
+    for (const cls of CLASS_KEYS) byClass[cls] = defaultClassStats();
+    return { runs: 0, kills: 0, deaths: 0, victories: 0, time: 0, fusions: 0, byClass };
+  }
+
   function defaultMeta() {
     return {
+      saveVersion: SAVE_VERSION,
       dao: 0,
       unlocks: { starter: false, tier2: false, tier3: false },
       difficulty: 'tier1',
       best: { chapter: 1, kills: 0, time: 0 },
       clears: 0,
       victories: 0,
-      tier2Victories: 0
+      tier2Victories: 0,
+      stats: defaultStats(),
+      history: [],
+      codex: { boons: [], relics: [], enemies: [], fusions: [] },
+      achievements: {}
     };
   }
 
-  function loadMeta() {
+  const safeCount = (v, max = 1e9) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? clamp(Math.round(n), 0, max) : 0;
+  };
+  const safeTime = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? clamp(n, 0, 1e9) : 0;
+  };
+  const safeStamp = (v) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+  };
+
+  function sanitizeClassStats(raw) {
+    const out = defaultClassStats();
+    if (!raw || typeof raw !== 'object') return out;
+    out.runs = safeCount(raw.runs);
+    out.clears = safeCount(raw.clears);
+    out.victories = safeCount(raw.victories);
+    out.bestChapter = safeCount(raw.bestChapter, CHAPTERS.length);
+    out.bestKills = safeCount(raw.bestKills);
+    out.bestTime = safeTime(raw.bestTime);
+    return out;
+  }
+
+  function sanitizeStats(raw) {
+    const out = defaultStats();
+    if (!raw || typeof raw !== 'object') return out;
+    out.runs = safeCount(raw.runs);
+    out.kills = safeCount(raw.kills);
+    out.deaths = safeCount(raw.deaths);
+    out.victories = safeCount(raw.victories);
+    out.time = safeTime(raw.time);
+    out.fusions = safeCount(raw.fusions);
+    const byClass = raw.byClass && typeof raw.byClass === 'object' ? raw.byClass : {};
+    for (const cls of CLASS_KEYS) out.byClass[cls] = sanitizeClassStats(byClass[cls]);
+    return out;
+  }
+
+  function sanitizeHistoryEntry(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    const cls = CLASS_KEYS.includes(raw.cls) ? raw.cls : null;
+    if (!cls) return null;
+    const chapter = clamp(safeCount(raw.chapter, CHAPTERS.length) || 1, 1, CHAPTERS.length);
+    return {
+      at: safeStamp(raw.at),
+      cls,
+      difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : 'tier1',
+      chapter,
+      chapterName: CHAPTERS[chapter - 1].name,
+      victory: !!raw.victory,
+      kills: safeCount(raw.kills),
+      time: safeTime(raw.time),
+      level: Math.max(1, safeCount(raw.level || 1, 99)),
+      dao: safeCount(raw.dao),
+      seed: safeCount(raw.seed, 4294967295),
+      fixedSeed: !!raw.fixedSeed,
+      relics: safeCount(raw.relics, 6),
+      fusions: safeCount(raw.fusions, FUSIONS.length)
+    };
+  }
+
+  function sanitizeCodexList(kind, list) {
+    const def = CODEX_DEFS.find((d) => d.kind === kind);
+    const seen = new Set();
+    if (!Array.isArray(list)) return [];
+    for (const id of list) {
+      if (typeof id === 'string' && def && def.ids.has(id) && !seen.has(id)) seen.add(id);
+      if (seen.size >= def.ids.size) break;
+    }
+    return [...seen];
+  }
+
+  function sanitizeCodex(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const out = {};
+    for (const { kind } of CODEX_DEFS) out[kind] = sanitizeCodexList(kind, src[kind]);
+    return out;
+  }
+
+  function sanitizeAchievements(raw) {
+    const out = {};
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
+    for (const a of ACHIEVEMENTS) {
+      if (!Object.prototype.hasOwnProperty.call(raw, a.id)) continue;
+      const val = raw[a.id];
+      if (val === false || val == null) continue;
+      const stamp = val === true ? Date.now() : safeStamp(val);
+      if (stamp > 0) out[a.id] = stamp;
+    }
+    return out;
+  }
+
+  function sanitizeMeta(raw) {
+    const base = defaultMeta();
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return base;
+    const unlocks = raw.unlocks && typeof raw.unlocks === 'object' ? raw.unlocks : {};
+    const bestRaw = raw.best && typeof raw.best === 'object' ? raw.best : {};
+    const best = {
+      chapter: clamp(safeCount(bestRaw.chapter, CHAPTERS.length) || 1, 1, CHAPTERS.length),
+      kills: safeCount(bestRaw.kills),
+      time: safeTime(bestRaw.time)
+    };
+    const history = Array.isArray(raw.history)
+      ? raw.history.map(sanitizeHistoryEntry).filter(Boolean).slice(-HISTORY_LIMIT)
+      : [];
+    return {
+      saveVersion: SAVE_VERSION,
+      dao: safeCount(raw.dao),
+      unlocks: {
+        starter: unlocks.starter === true,
+        tier2: unlocks.tier2 === true,
+        tier3: unlocks.tier3 === true
+      },
+      difficulty: DIFFICULTIES[raw.difficulty] ? raw.difficulty : base.difficulty,
+      best,
+      clears: safeCount(raw.clears),
+      victories: safeCount(raw.victories),
+      tier2Victories: safeCount(raw.tier2Victories),
+      stats: sanitizeStats(raw.stats),
+      history,
+      codex: sanitizeCodex(raw.codex),
+      achievements: sanitizeAchievements(raw.achievements)
+    };
+  }
+
+  function readRawStorage(key) {
+    try { return localStorage.getItem(key); } catch (err) { return null; }
+  }
+
+  function writeRawStorage(key, value) {
+    try { localStorage.setItem(key, value); return true; } catch (err) { return false; }
+  }
+
+  function removeRawStorage(key) {
+    try { localStorage.removeItem(key); } catch (err) { /* ignore */ }
+  }
+
+  function backupExistingSave(reason, keepFirst = false) {
+    const raw = readRawStorage(SAVE_KEY);
+    if (!raw) return false;
+    if (keepFirst && readRawStorage(SAVE_BACKUP_KEY)) return false;
+    let version = 1;
     try {
-      const raw = localStorage.getItem(SAVE_KEY);
-      if (raw) {
-        const saved = JSON.parse(raw);
-        const base = defaultMeta();
-        const best = { ...base.best, ...(saved.best || {}) };
-        best.chapter = clamp(Math.round(Number(best.chapter) || 1), 1, CHAPTERS.length);
-        best.kills = Math.max(0, Math.round(Number(best.kills) || 0));
-        best.time = Math.max(0, Number(best.time) || 0);
-        return {
-          ...base,
-          ...saved,
-          unlocks: { ...base.unlocks, ...(saved.unlocks || {}) },
-          best
-        };
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && Number.isFinite(Number(parsed.saveVersion))) version = Number(parsed.saveVersion);
+    } catch (err) { /* 原文照存 */ }
+    return writeRawStorage(SAVE_BACKUP_KEY, JSON.stringify({ version, savedAt: Date.now(), reason, raw }));
+  }
+
+  let metaLoadIssue = null;
+  let pendingSaveMigration = false;
+
+  function loadMeta() {
+    metaLoadIssue = null;
+    pendingSaveMigration = false;
+    let raw = null;
+    try { raw = localStorage.getItem(SAVE_KEY); } catch (err) { return defaultMeta(); }
+    if (!raw) return defaultMeta();
+    let saved = null;
+    try { saved = JSON.parse(raw); } catch (err) { saved = null; }
+    if (!saved || typeof saved !== 'object' || Array.isArray(saved)) {
+      metaLoadIssue = 'corrupt';
+      if (readRawStorage(SAVE_CORRUPT_KEY) !== raw) writeRawStorage(SAVE_CORRUPT_KEY, raw);
+      return defaultMeta();
+    }
+    const normalized = sanitizeMeta(saved);
+    const storedVersion = Number(saved.saveVersion);
+    if (storedVersion !== SAVE_VERSION) {
+      if (!readRawStorage(SAVE_BACKUP_KEY)) {
+        writeRawStorage(SAVE_BACKUP_KEY, JSON.stringify({
+          version: Number.isFinite(storedVersion) && storedVersion > 0 ? storedVersion : 1,
+          savedAt: Date.now(),
+          reason: 'migrate-v1',
+          raw
+        }));
       }
-    } catch (err) { /* 本地存档不可用时静默降级 */ }
-    return defaultMeta();
+      pendingSaveMigration = true;
+    }
+    return normalized;
   }
 
   let meta = loadMeta();
 
-  function saveMeta() {
-    try { localStorage.setItem(SAVE_KEY, JSON.stringify(meta)); } catch (err) { /* ignore */ }
+  const codexSeen = {
+    boons: new Set(meta.codex.boons),
+    relics: new Set(meta.codex.relics),
+    enemies: new Set(meta.codex.enemies),
+    fusions: new Set(meta.codex.fusions)
+  };
+
+  let codexDirty = false;
+  function reseedCodexFromMeta() {
+    codexDirty = false;
+    for (const { kind } of CODEX_DEFS) {
+      codexSeen[kind].clear();
+      for (const id of meta.codex[kind] || []) codexSeen[kind].add(id);
+    }
+  }
+
+  function discoverCodex(kind, id) {
+    const def = CODEX_DEFS.find((d) => d.kind === kind);
+    if (!def || typeof id !== 'string' || !def.ids.has(id)) return false;
+    if (codexSeen[kind].has(id)) return false;
+    codexSeen[kind].add(id);
+    codexDirty = true;
+    return true;
+  }
+
+  // 收录只在真实流程或显式测试入口触发；不立即写 localStorage，随下一次 saveMeta 落盘；
+  // 离开页面（刷新/关闭）与隐藏页面时补一次落盘，保证局中发现的道藏不丢失。
+  function identifyForCodex(kind, id) {
+    const added = discoverCodex(kind, id);
+    return added;
+  }
+
+  function syncCodexToMeta() {
+    for (const { kind } of CODEX_DEFS) {
+      meta.codex[kind] = sanitizeCodexList(kind, [...codexSeen[kind]]);
+    }
+    codexDirty = false;
+  }
+
+  function writeSaveRaw(force = false) {
+    if (metaLoadIssue === 'corrupt' && !force) {
+      const raw = readRawStorage(SAVE_KEY);
+      if (raw && readRawStorage(SAVE_CORRUPT_KEY) !== raw) writeRawStorage(SAVE_CORRUPT_KEY, raw);
+    }
+    meta.saveVersion = SAVE_VERSION;
+    pendingSaveMigration = false;
+    return writeRawStorage(SAVE_KEY, JSON.stringify(meta));
+  }
+
+  function saveMeta(opts = {}) {
+    syncCodexToMeta();
+    writeSaveRaw(!!(opts && opts.force));
+  }
+
+  if (pendingSaveMigration) {
+    syncCodexToMeta();
+    writeSaveRaw(true);
+    pendingSaveMigration = false;
+  }
+
+  /* ---------- 轮回录 / 成就 / 检查点 / 导入导出 ---------- */
+  function recordRunStats(victory, daoGain) {
+    const p = game.player;
+    const cls = CLASS_DATA[game.cls] ? game.cls : 'sword';
+    const chapterReached = victory ? CHAPTERS.length : clamp(game.chapterIndex + 1, 1, CHAPTERS.length);
+    const fusionsCount = p && Array.isArray(p.fusions) ? p.fusions.length : 0;
+    const stats = meta.stats;
+    stats.runs += 1;
+    stats.kills += game.kills;
+    stats.time += game.time;
+    stats.fusions += fusionsCount;
+    if (victory) stats.victories += 1;
+    else stats.deaths += 1;
+    const cs = stats.byClass[cls];
+    cs.runs += 1;
+    cs.bestChapter = Math.max(cs.bestChapter, chapterReached);
+    cs.bestKills = Math.max(cs.bestKills, game.kills);
+    if (victory) {
+      cs.victories += 1;
+      cs.clears += 1;
+      if (!cs.bestTime || game.time < cs.bestTime) cs.bestTime = game.time;
+    }
+    const entry = sanitizeHistoryEntry({
+      at: Date.now(),
+      cls,
+      difficulty: game.runDifficulty || meta.difficulty,
+      chapter: chapterReached,
+      victory,
+      kills: game.kills,
+      time: game.time,
+      level: game.level,
+      dao: daoGain,
+      seed: game.runSeed,
+      fixedSeed: !!game.seedFixed,
+      relics: p && Array.isArray(p.relics) ? p.relics.length : 0,
+      fusions: fusionsCount
+    });
+    if (entry) {
+      meta.history.push(entry);
+      while (meta.history.length > HISTORY_LIMIT) meta.history.shift();
+    }
+    evaluateAchievements();
+  }
+
+  function achievementMet(def) {
+    const stats = meta.stats;
+    switch (def.id) {
+      case 'firstRun': return stats.runs >= 1;
+      case 'firstVictory': return meta.victories >= 1;
+      case 'fourSchools': return CLASS_KEYS.every((cls) => (stats.byClass[cls] || {}).victories >= 1);
+      case 'slayer100': return meta.history.some((h) => h.kills >= 100);
+      case 'slayer1000': return stats.kills >= 1000;
+      case 'tombReach': return meta.history.some((h) => h.chapter >= 3);
+      case 'tier2Clear': return meta.tier2Victories >= 1;
+      case 'fusionFirst': return stats.fusions >= 1;
+      case 'codexCollector': return codexSeen.boons.size >= 60 || codexSeen.relics.size >= RELICS.length;
+      default: return false;
+    }
+  }
+
+  function evaluateAchievements() {
+    const earned = [];
+    for (const def of ACHIEVEMENTS) {
+      if (meta.achievements[def.id]) continue;
+      if (achievementMet(def)) {
+        meta.achievements[def.id] = Date.now();
+        earned.push(def.id);
+      }
+    }
+    return earned;
+  }
+
+  function earnedAchievementCount() {
+    let n = 0;
+    for (const a of ACHIEVEMENTS) if (meta.achievements[a.id]) n++;
+    return n;
+  }
+
+  function readBackupInfo() {
+    const raw = readRawStorage(SAVE_BACKUP_KEY);
+    if (!raw) return { exists: false, version: null, reason: null, at: null };
+    try {
+      const parsed = JSON.parse(raw);
+      return {
+        exists: true,
+        version: Number.isFinite(Number(parsed.version)) ? Number(parsed.version) : null,
+        reason: typeof parsed.reason === 'string' ? parsed.reason : null,
+        at: safeStamp(parsed.savedAt)
+      };
+    } catch (err) {
+      return { exists: true, version: null, reason: 'unreadable', at: null };
+    }
+  }
+
+  function parseImportPayload(text) {
+    let parsed = null;
+    try { parsed = JSON.parse(String(text == null ? '' : text)); } catch (err) {
+      return { ok: false, error: '文本不是合法 JSON' };
+    }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return { ok: false, error: '存档需为对象' };
+    let candidate = parsed;
+    if (parsed.format === 'ink-rogue-save') {
+      candidate = parsed.meta;
+      if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return { ok: false, error: '缺少 meta 数据' };
+    }
+    const known = ['dao', 'unlocks', 'difficulty', 'best', 'clears', 'victories', 'tier2Victories', 'stats', 'history', 'codex', 'achievements'];
+    if (!known.some((key) => Object.prototype.hasOwnProperty.call(candidate, key))) {
+      return { ok: false, error: '未找到可识别的存档字段' };
+    }
+    return { ok: true, meta: sanitizeMeta(candidate) };
+  }
+
+  function exportSaveText() {
+    syncCodexToMeta();
+    return JSON.stringify({
+      format: 'ink-rogue-save',
+      version: SAVE_VERSION,
+      exportedAt: new Date().toISOString(),
+      meta: sanitizeMeta(meta)
+    }, null, 2);
+  }
+
+  function applyImportedMeta(next) {
+    meta = next;
+    metaLoadIssue = null;
+    reseedCodexFromMeta();
+    writeSaveRaw(true);
+    clearCheckpoint();
+    renderMetaUI();
+    if (isRecordOpen()) renderRecordModal(recordActiveTab);
+  }
+
+  function importSaveText(text) {
+    const parsed = parseImportPayload(text);
+    if (!parsed.ok) return { ok: false, error: parsed.error };
+    backupExistingSave('before-import');
+    applyImportedMeta(parsed.meta);
+    setMetaMsg('存档已导入');
+    return { ok: true, meta: sanitizeMeta(meta) };
+  }
+
+  function restoreBackup() {
+    const backupRaw = readRawStorage(SAVE_BACKUP_KEY);
+    if (!backupRaw) return { ok: false, error: '没有可用备份' };
+    let wrapper = null;
+    try { wrapper = JSON.parse(backupRaw); } catch (err) { wrapper = null; }
+    const inner = wrapper && typeof wrapper === 'object' ? wrapper.raw : null;
+    if (typeof inner !== 'string') return { ok: false, error: '备份内容不可读' };
+    const parsed = parseImportPayload(inner);
+    if (!parsed.ok) return { ok: false, error: `备份损坏：${parsed.error}` };
+    backupExistingSave('before-restore');
+    applyImportedMeta(parsed.meta);
+    setMetaMsg('已还原备份');
+    return { ok: true, meta: sanitizeMeta(meta) };
+  }
+
+  function sanitizeCheckpoint(raw) {
+    if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+    const chapterIndex = Number(raw.chapterIndex);
+    if (!Number.isInteger(chapterIndex) || chapterIndex < 1 || chapterIndex >= CHAPTERS.length) return null;
+    const setup = sanitizeRunSetup(raw.setup || {});
+    if (!setup) return null;
+    const taken = {};
+    if (raw.taken && typeof raw.taken === 'object' && !Array.isArray(raw.taken)) {
+      for (const [id, count] of Object.entries(raw.taken)) {
+        const u = UPGRADE_BY_ID.get(id);
+        if (!u) continue;
+        const n = Math.min(safeCount(count), u.max);
+        if (n > 0) taken[id] = n;
+      }
+    }
+    const relicIds = Array.isArray(raw.relicIds)
+      ? [...new Set(raw.relicIds.filter((id) => typeof id === 'string' && RELIC_ID_SET.has(id)))].slice(0, 6)
+      : [];
+    const fusions = Array.isArray(raw.fusions)
+      ? [...new Set(raw.fusions.filter((id) => typeof id === 'string' && FUSION_ID_SET.has(id)))]
+      : [];
+    return {
+      version: 1,
+      savedAt: safeStamp(raw.savedAt),
+      setup,
+      starter: validStarterRelic(raw.starter) || null,
+      chapterIndex,
+      chapterCleared: safeCount(raw.chapterCleared, CHAPTERS.length),
+      time: safeTime(raw.time),
+      kills: safeCount(raw.kills),
+      level: Math.max(1, safeCount(raw.level || 1, 99)),
+      xp: safeTime(raw.xp),
+      xpNext: Math.max(1, safeTime(raw.xpNext) || BALANCE.xp.firstNext),
+      hp: safeTime(raw.hp),
+      maxHp: safeTime(raw.maxHp),
+      shield: safeTime(raw.shield),
+      taken,
+      relicIds,
+      fusions,
+      rerolls: safeCount(raw.rerolls === undefined ? BALANCE.boons.rerolls : raw.rerolls, BALANCE.boons.rerolls),
+      runSeed: safeCount(raw.runSeed, 4294967295),
+      seedFixed: !!raw.seedFixed
+    };
+  }
+
+  function loadCheckpoint() {
+    const raw = readRawStorage(CHECKPOINT_KEY);
+    if (!raw) return null;
+    try { return sanitizeCheckpoint(JSON.parse(raw)); } catch (err) { return null; }
+  }
+
+  function clearCheckpoint() {
+    if (readRawStorage(CHECKPOINT_KEY) != null) removeRawStorage(CHECKPOINT_KEY);
+  }
+
+  function saveCheckpointAtChapterStart() {
+    const p = game.player;
+    if (!p || !game.runSetup || game.chapterIndex < 1) return false;
+    const payload = {
+      version: 1,
+      savedAt: Date.now(),
+      setup: { ...game.runSetup },
+      starter: validStarterRelic(game.starterRelic) || null,
+      chapterIndex: game.chapterIndex,
+      chapterCleared: game.chapterCleared,
+      time: game.time,
+      kills: game.kills,
+      level: game.level,
+      xp: game.xp,
+      xpNext: game.xpNext,
+      hp: p.hp,
+      maxHp: p.maxHp,
+      shield: p.shield,
+      taken: { ...p.taken },
+      relicIds: Array.isArray(p.relics) ? p.relics.slice(0, 6) : [],
+      fusions: Array.isArray(p.fusions) ? p.fusions.slice() : [],
+      rerolls: p.rerolls,
+      runSeed: game.runSeed,
+      seedFixed: !!game.seedFixed
+    };
+    return writeRawStorage(CHECKPOINT_KEY, JSON.stringify(payload));
+  }
+
+  function resumeCheckpoint() {
+    if (game.state !== 'title') return false;
+    const cp = loadCheckpoint();
+    if (!cp) { renderTitleSetup(); return false; }
+    closeConfirmDialog(false);
+    closeUnlockModal();
+    closeRecordModal();
+    const setup = sanitizeRunSetup({ ...cp.setup, starter: cp.starter }) || cp.setup;
+    game.runSetup = { ...setup, starter: cp.starter };
+    game.runDifficulty = setup.difficulty;
+    game.runSeed = cp.runSeed;
+    game.seedFixed = cp.seedFixed;
+    rng = mulberry32(((cp.runSeed + cp.chapterIndex * 7919) >>> 0));
+    rngManualSeed = null;
+    resetRun(setup.cls, { mode: setup.mode, primary: setup.primary });
+    game.starterRelic = cp.starter;
+    if (dom.daojiPause) dom.daojiPause.innerHTML = '';
+    dom.end.classList.remove('victory');
+    screenStack.setBase('hud', { restoreFocus: false });
+    const p = game.player;
+    if (cp.starter) acquireRelic(cp.starter, { silent: true });
+    for (const id of cp.relicIds) {
+      if (id !== cp.starter) acquireRelic(id, { silent: true });
+    }
+    for (const [id, count] of Object.entries(cp.taken)) {
+      const u = UPGRADE_BY_ID.get(id);
+      if (u && count > 0) applyBoonStacks(u, count, { quiet: true });
+    }
+    p.fusions = cp.fusions.slice();
+    p.rerolls = cp.rerolls;
+    game.time = cp.time;
+    game.kills = cp.kills;
+    game.level = cp.level;
+    game.xp = cp.xp;
+    game.xpNext = cp.xpNext;
+    game.chapterCleared = cp.chapterCleared;
+    startChapter(cp.chapterIndex);
+    p.hp = clamp(cp.hp > 0 ? cp.hp : p.maxHp, 1, p.maxHp);
+    p.shield = clamp(cp.shield, 0, Math.max(p.shieldMax || 0, 0));
+    addEffect('portal', { x: p.x, y: p.y + 8, color: CLASS_DATA[game.cls].color, r: 26, life: 0.8 });
+    showToast(`续行 · ${CHAPTERS[cp.chapterIndex].numeral} · ${CHAPTERS[cp.chapterIndex].name}`);
+    return true;
+  }
+
+  function resolveRunSeed() {
+    const input = dom.seedInput;
+    const parsed = parseSeedText(input ? input.value : '');
+    if (!parsed.valid) {
+      if (dom.seedMsg) dom.seedMsg.textContent = '种子需为 0～4294967295 的数字或 0x 十六进制';
+      if (input) input.classList.add('is-invalid');
+      return { ok: false };
+    }
+    if (input) input.classList.remove('is-invalid');
+    if (dom.seedMsg) dom.seedMsg.textContent = '';
+    if (!parsed.empty) {
+      const seed = parsed.seed;
+      rng = mulberry32(seed);
+      rngManualSeed = null;
+      return { ok: true, seed, fixed: true };
+    }
+    if (rngManualSeed != null) {
+      return { ok: true, seed: rngManualSeed, fixed: true };
+    }
+    const seed = randomRunSeed();
+    rng = mulberry32(seed);
+    return { ok: true, seed, fixed: false };
+  }
+
+  function copyTextToClipboard(text) {
+    const fallback = () => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = String(text);
+        ta.setAttribute('readonly', '');
+        ta.style.position = 'fixed';
+        ta.style.top = '-1000px';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        const ok = !!(document.execCommand && document.execCommand('copy'));
+        document.body.removeChild(ta);
+        return ok;
+      } catch (err) { return false; }
+    };
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        return navigator.clipboard.writeText(String(text)).then(() => true).catch(() => fallback());
+      }
+    } catch (err) { /* fall through */ }
+    return Promise.resolve(fallback());
   }
 
   function currentDifficulty() {
@@ -2574,6 +3214,8 @@
     starterPickMode: 'start',
     pendingRunSetup: null,
     runSetup: null,
+    runSeed: 0,
+    seedFixed: false,
     runDifficulty: null,
     runDao: 0,
     pendingXp: 0,
@@ -3766,6 +4408,8 @@
   function renderTitleSetup() {
     renderPathRow();
     renderStarterLine();
+    renderCheckpointRow();
+    renderMetaIssue();
   }
 
   function runPathLabel(p) {
@@ -3894,6 +4538,11 @@
           const firstAffordable = dom.unlockGrid ? dom.unlockGrid.querySelector('.unlock-card.is-affordable:not([disabled])') : null;
           return firstAffordable || dom.unlockCloseBtn;
         }
+      },
+      record: {
+        getEl: () => dom.recordScreen,
+        hideBase: false,
+        getDefaultFocus: () => dom.recordCloseBtn || (dom.recordTabs ? dom.recordTabs.querySelector('.modal-tab.is-active') : null)
       },
       starter: {
         getEl: () => dom.starterScreen,
@@ -4303,7 +4952,22 @@
   function beginRun(starterId, setup) {
     closeConfirmDialog(false);
     closeUnlockModal();
+    closeRecordModal();
     clearEndDaoji();
+    const seedInfo = resolveRunSeed();
+    if (!seedInfo.ok) {
+      setMetaMsg('命盘种子无效，请改为 0～4294967295 或留空');
+      if (game.state === 'starter') {
+        game.state = 'title';
+        screenStack.popModal('starter');
+        if (dom.daojiPause) dom.daojiPause.innerHTML = '';
+      }
+      renderTitleSetup();
+      return;
+    }
+    clearCheckpoint();
+    game.runSeed = seedInfo.seed;
+    game.seedFixed = seedInfo.fixed;
     const resolved = sanitizeRunSetup(setup || { ...currentTitleSetup(), starter: starterId || pathPref.starter }) || {
       cls: CLASS_DATA[game.cls] ? game.cls : 'sword',
       mode: 'random',
@@ -4526,6 +5190,7 @@
   function endRun(victory) {
     if (game.state === 'over' || game.state === 'victory') return;
     closeRelicPopover();
+    clearCheckpoint();
     game.lockedBoonId = null;
     if (victory) game.chapterCleared = CHAPTERS.length;
     else game.chapterCleared = Math.max(game.chapterCleared, game.chapterIndex);
@@ -4553,6 +5218,8 @@
       : `${CHAPTERS[game.chapterIndex].numeral} · ${CHAPTERS[game.chapterIndex].name}`;
     dom.endDao.textContent = `+${daoGain}`;
     dom.endUnlock.textContent = nextUnlockHint();
+    if (dom.endSeed) dom.endSeed.textContent = (game.runSeed || game.seedFixed) ? `${fmtSeed(game.runSeed)}${game.seedFixed ? ' · 指定' : ''}` : '—';
+    if (dom.endSeedNote) dom.endSeedNote.textContent = '';
     screenStack.pushModal('end', { base: 'hud', clearExisting: true, opener: null });
     dom.end.querySelector('.end-report').scrollTop = 0;
     if (victory) AudioFX.level();
@@ -4571,6 +5238,7 @@
     meta.best.chapter = Math.max(meta.best.chapter, victory ? CHAPTERS.length : game.chapterIndex + 1);
     meta.best.kills = Math.max(meta.best.kills, game.kills);
     if (victory && (!meta.best.time || game.time < meta.best.time)) meta.best.time = game.time;
+    recordRunStats(victory, dao);
     saveMeta();
     renderMetaUI();
     return dao;
@@ -4763,8 +5431,27 @@
       dom.unlockBadge.classList.toggle('is-hidden', ready.length === 0);
       dom.unlockBadge.textContent = ready.length > 0 ? String(ready.length) : '';
     }
+    const honorCount = earnedAchievementCount();
+    if (dom.recordBadge) {
+      dom.recordBadge.classList.toggle('is-hidden', honorCount === 0);
+      dom.recordBadge.textContent = honorCount > 0 ? `${honorCount}/${ACHIEVEMENTS.length}` : '';
+    }
     renderUnlockModal();
     renderTitleSetup();
+    if (isRecordOpen()) renderRecordModal(recordActiveTab);
+  }
+
+  function reloadSaveState() {
+    meta = loadMeta();
+    reseedCodexFromMeta();
+    if (pendingSaveMigration) {
+      syncCodexToMeta();
+      writeSaveRaw(true);
+      pendingSaveMigration = false;
+    }
+    renderMetaUI();
+    if (isRecordOpen()) renderRecordModal(recordActiveTab);
+    return probe.saveState();
   }
 
   function isUnlockOpen() {
@@ -4785,6 +5472,344 @@
 
   function closeUnlockModal() {
     return screenStack.popModal('unlock');
+  }
+
+  /* ---------- 轮回录 / 道藏 / 成就 / 存档 UI ---------- */
+  let recordActiveTab = 'history';
+  let recordCodexKind = 'boons';
+  let saveIoMsg = '';
+
+  function setSaveIoMsg(text) {
+    saveIoMsg = text || '';
+    const el = $('save-io-msg');
+    if (el) el.textContent = saveIoMsg;
+  }
+
+  function stampLabel(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}:${p2(d.getMinutes())}`;
+  }
+
+  function dateLabel(ts) {
+    if (!ts) return '';
+    const d = new Date(ts);
+    if (Number.isNaN(d.getTime())) return '';
+    const p2 = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
+  }
+
+  function renderCheckpointRow() {
+    if (!dom.checkpointRow) return;
+    const cp = loadCheckpoint();
+    if (!cp) {
+      dom.checkpointRow.classList.add('is-hidden');
+      return;
+    }
+    dom.checkpointRow.classList.remove('is-hidden');
+    if (dom.resumeCheckpointBtn) {
+      dom.resumeCheckpointBtn.textContent = `续行 · ${CHAPTERS[cp.chapterIndex].numeral}`;
+    }
+    if (dom.checkpointText) {
+      dom.checkpointText.textContent = `${CHAPTERS[cp.chapterIndex].name} · ${CLASS_DATA[cp.setup.cls].name} · 斩妖 ${cp.kills} · 命盘 ${fmtSeed(cp.runSeed)}`;
+    }
+  }
+
+  function renderMetaIssue() {
+    if (!dom.metaIssue) return;
+    if (metaLoadIssue === 'corrupt') {
+      dom.metaIssue.classList.remove('is-hidden');
+      dom.metaIssue.textContent = '旧存档无法解析，原文已另存备份；可在「轮回录 · 存档」导入或还原。';
+    } else {
+      dom.metaIssue.classList.add('is-hidden');
+      dom.metaIssue.textContent = '';
+    }
+  }
+
+  function recordHistoryHtml() {
+    const s = meta.stats;
+    const summary = `
+      <div class="record-summary">
+        <div><span>总对局</span><b>${s.runs}</b></div>
+        <div><span>道成</span><b>${s.victories}</b></div>
+        <div><span>道陨</span><b>${s.deaths}</b></div>
+        <div><span>总斩妖</span><b>${s.kills}</b></div>
+        <div><span>总时长</span><b>${formatTime(s.time)}</b></div>
+        <div><span>融合次数</span><b>${s.fusions}</b></div>
+      </div>`;
+    const classCards = CLASS_KEYS.map((cls) => {
+      const c = s.byClass[cls];
+      const data = CLASS_DATA[cls];
+      return `<div class="record-class-card" data-cls="${cls}">
+        <div class="record-class-head"><i>${data.tag}</i><b>${data.name}</b></div>
+        <div class="record-class-stats">
+          <span>局数 <b>${c.runs}</b></span>
+          <span>通关 <b>${c.victories}</b></span>
+          <span>最高章 <b>${c.bestChapter ? CHAPTERS[c.bestChapter - 1].name : '—'}</b></span>
+          <span>单局斩妖 <b>${c.bestKills}</b></span>
+          <span>最快通关 <b>${c.bestTime ? formatTime(c.bestTime) : '—'}</b></span>
+        </div>
+      </div>`;
+    }).join('');
+    const entries = meta.history.slice().reverse();
+    const list = entries.length
+      ? entries.map((e) => `<li class="record-run ${e.victory ? 'is-victory' : 'is-fall'}">
+          <span class="run-seal" data-cls="${e.cls}">${e.victory ? '成' : '陨'}</span>
+          <div class="run-main">
+            <div class="run-title"><b>${CLASS_DATA[e.cls].name}</b><span>${CHAPTERS[e.chapter - 1].numeral} · ${e.chapterName}</span><em>${e.victory ? '道成' : '道陨'}</em></div>
+            <div class="run-meta"><span>斩妖 ${e.kills}</span><span>存活 ${formatTime(e.time)}</span><span>${cnNum(e.level)}重</span><span>道行 +${e.dao}</span><span>遗物 ${e.relics}</span><span>命盘 ${fmtSeed(e.seed)}${e.fixedSeed ? ' · 指定' : ''}</span></div>
+          </div>
+          <small class="run-at">${stampLabel(e.at)}</small>
+        </li>`).join('')
+      : '<li class="record-empty">尚无对局记录。踏入墨境完成一局后，摘要会留在这里。</li>';
+    return `${summary}
+      <h3 class="record-subhead">四脉修行里程碑</h3>
+      <div class="record-class-grid">${classCards}</div>
+      <h3 class="record-subhead">最近对局 <small>最多保留近 ${HISTORY_LIMIT} 局 · 现有 ${meta.history.length} 条</small></h3>
+      <ol class="record-history-list">${list}</ol>`;
+  }
+
+  function enemyChapterNames(type) {
+    const names = [];
+    for (const ch of CHAPTERS) {
+      if ((ch.pool || []).some((p) => p.type === type) || (ch.trial && ch.trial.eliteType === type) || ch.bossType === type) names.push(ch.name);
+    }
+    return names.length ? names.join(' / ') : '游荡妖物';
+  }
+
+  function enemyTraitLabels(def) {
+    const labels = [];
+    if (def.boss) labels.push('首领');
+    if (def.ranged) labels.push('远程');
+    if (def.charger) labels.push('冲锋');
+    if (def.slam) labels.push('砸地');
+    if (def.deathBomb) labels.push('自爆');
+    if (def.split) labels.push('分裂');
+    if (def.support) labels.push('支援');
+    if (def.shieldFrac) labels.push(`护盾 ${Math.round(def.shieldFrac * 100)}%`);
+    if (def.fireTrail) labels.push('地火');
+    return labels;
+  }
+
+  function codexBoonsHtml() {
+    return UPGRADES.map((u) => {
+      const known = codexSeen.boons.has(u.id);
+      const clsTag = upgradeClassTag(u);
+      const branch = u.branch ? ` · ${u.branch}` : '';
+      const rarity = RARITY[u.rarity] ? RARITY[u.rarity].label : '';
+      const body = known
+        ? `<p class="codex-desc">${u.tiers.map((t) => stripTags(t.desc)).join('；')}</p>`
+        : '<p class="codex-desc is-unknown">未遇 · 首次悟得后揭示完整效果</p>';
+      return `<li class="codex-item ${known ? 'is-known' : 'is-unknown'}" data-id="${u.id}">
+        <div class="codex-item-head"><span class="codex-glyph">${u.glyph}</span><b>${u.name}</b><small>${rarity} · ${clsTag}${branch} · 至多 ${u.max} 层</small><em>${known ? '已录' : '未遇'}</em></div>
+        ${body}
+      </li>`;
+    }).join('');
+  }
+
+  function codexRelicsHtml() {
+    return RELICS.map((r) => {
+      const known = codexSeen.relics.has(r.id);
+      return `<li class="codex-item ${known ? 'is-known' : 'is-unknown'}" data-id="${r.id}">
+        <div class="codex-item-head"><span class="codex-glyph">${r.glyph}</span><b>${r.name}</b><small>${r.kind} · 遗物</small><em>${known ? '已录' : '未遇'}</em></div>
+        <p class="codex-desc${known ? '' : ' is-unknown'}">${known ? stripTags(r.desc) : '未遇 · 首次收取后揭示完整效果'}</p>
+      </li>`;
+    }).join('');
+  }
+
+  function codexEnemiesHtml() {
+    return Object.entries(ENEMY_TYPES).map(([id, def]) => {
+      const known = codexSeen.enemies.has(id);
+      const traits = enemyTraitLabels(def);
+      return `<li class="codex-item ${known ? 'is-known' : 'is-unknown'}" data-id="${id}">
+        <div class="codex-item-head"><span class="codex-glyph">${def.boss ? '王' : '妖'}</span><b>${def.name}</b><small>${enemyChapterNames(id)}</small><em>${known ? '已录' : '未遇'}</em></div>
+        <p class="codex-desc${known ? '' : ' is-unknown'}">${known
+          ? `气血 ${def.hp} · 伤害 ${def.damage} · 修为 ${def.xp}${traits.length ? ` · ${traits.join(' / ')}` : ''}`
+          : '未遇 · 遭遇后揭示气血、伤害与行为特性'}</p>
+      </li>`;
+    }).join('');
+  }
+
+  function codexFusionsHtml() {
+    return FUSIONS.map((f) => {
+      const known = codexSeen.fusions.has(f.id);
+      const reqs = (f.requires || []).map((r) => `${r.branch} ≥${r.minStacks} 层`).join(' 且 ');
+      return `<li class="codex-item ${known ? 'is-known' : 'is-unknown'}" data-id="${f.id}">
+        <div class="codex-item-head"><span class="codex-glyph">融</span><b>${f.name}</b><small>${f.category}${reqs ? ` · ${reqs}` : ''}</small><em>${known ? '已录' : '未遇'}</em></div>
+        <p class="codex-desc${known ? '' : ' is-unknown'}">${known ? stripTags(f.desc) : '未遇 · 于悟道中参悟后揭示完整效果'}</p>
+      </li>`;
+    }).join('');
+  }
+
+  function recordCodexHtml() {
+    const kinds = [
+      { id: 'boons', label: '机缘', total: UPGRADES.length },
+      { id: 'relics', label: '遗物', total: RELICS.length },
+      { id: 'enemies', label: '妖物', total: ENEMY_ID_SET.size },
+      { id: 'fusions', label: '融合神通', total: FUSIONS.length }
+    ];
+    const buttons = kinds.map((k) => `<button class="codex-kind-btn${k.id === recordCodexKind ? ' is-active' : ''}" type="button" data-kind="${k.id}" aria-pressed="${k.id === recordCodexKind ? 'true' : 'false'}">${k.label} <b>${codexSeen[k.id].size}/${k.total}</b></button>`).join('');
+    let list = '';
+    if (recordCodexKind === 'boons') list = codexBoonsHtml();
+    else if (recordCodexKind === 'relics') list = codexRelicsHtml();
+    else if (recordCodexKind === 'enemies') list = codexEnemiesHtml();
+    else list = codexFusionsHtml();
+    return `<div class="codex-kinds" role="group" aria-label="道藏类别">${buttons}</div>
+      <p class="codex-note">基础分类始终可见；完整效果、妖物特性与数值在首次获得或遭遇后揭示。</p>
+      <ul class="codex-list">${list}</ul>`;
+  }
+
+  function recordAchievementsHtml() {
+    const earned = earnedAchievementCount();
+    const list = ACHIEVEMENTS.map((a) => {
+      const at = meta.achievements[a.id];
+      return `<li class="achievement-item ${at ? 'is-earned' : 'is-locked'}" data-id="${a.id}">
+        <span class="achievement-seal">${a.glyph}</span>
+        <div class="achievement-main"><b>${a.name}</b><p>${a.desc}</p></div>
+        <em>${at ? `已得 · ${dateLabel(at)}` : '未得'}</em>
+      </li>`;
+    }).join('');
+    return `<div class="record-summary achievement-summary"><div><span>已得荣誉</span><b>${earned}/${ACHIEVEMENTS.length}</b></div><div class="achievement-note">成就只授予荣誉印章，不发放道行，不影响战斗数值。</div></div>
+      <ul class="achievement-list">${list}</ul>`;
+  }
+
+  function recordSaveHtml() {
+    const backup = readBackupInfo();
+    const complete = meta.unlocks.starter && meta.unlocks.tier2 && meta.unlocks.tier3;
+    const issue = metaLoadIssue === 'corrupt'
+      ? '<p class="save-warning">检测到旧存档无法解析，原文已另存损坏副本。</p>'
+      : '';
+    const backupText = backup.exists
+      ? `备份存在${backup.version != null ? ` · 版本 v${backup.version}` : ''}${backup.at ? ` · ${stampLabel(backup.at)}` : ''}${backup.reason ? ` · ${backup.reason}` : ''}`
+      : '尚无备份';
+    return `<div class="save-state">
+        ${issue}
+        <div class="save-state-row"><span>存档结构</span><b>v${meta.saveVersion || SAVE_VERSION}</b><span>解锁</span><b>${complete ? '全部' : `${meta.unlocks.starter ? 1 : 0}·${meta.unlocks.tier2 ? 1 : 0}·${meta.unlocks.tier3 ? 1 : 0}`}</b><span>状态</span><b>${backupText}</b></div>
+        <p class="save-hint">导入、还原或清档前会先备份当前主存档；备份只保留最近一次自动留底。</p>
+      </div>
+      <label class="save-io-label" for="save-io-text">存档文本（导出后可复制保存；导入时粘贴后点「导入」）</label>
+      <textarea id="save-io-text" class="save-io-text" rows="7" spellcheck="false" aria-describedby="save-io-msg"></textarea>
+      <div class="save-io-actions">
+        <button id="save-export-btn" class="ghost-button tiny" type="button">导出</button>
+        <button id="save-copy-btn" class="ghost-button tiny" type="button">复制</button>
+        <button id="save-import-btn" class="ghost-button tiny" type="button">导入</button>
+        <button id="save-restore-btn" class="ghost-button tiny" type="button" ${backup.exists ? '' : 'disabled'}>还原备份</button>
+      </div>
+      <p id="save-io-msg" class="save-io-msg" role="status" aria-live="polite">${saveIoMsg}</p>`;
+  }
+
+  function bindRecordSavePanel() {
+    const ta = $('save-io-text');
+    const exportBtn = $('save-export-btn');
+    const copyBtn = $('save-copy-btn');
+    const importBtn = $('save-import-btn');
+    const restoreBtn = $('save-restore-btn');
+    if (exportBtn) bindGuardedClick(exportBtn, () => {
+      if (ta) {
+        ta.value = exportSaveText();
+        ta.focus();
+        if (typeof ta.select === 'function') ta.select();
+      }
+      setSaveIoMsg('已生成存档文本');
+    });
+    if (copyBtn) bindGuardedClick(copyBtn, () => {
+      const text = ta && ta.value ? ta.value : exportSaveText();
+      copyTextToClipboard(text).then((ok) => setSaveIoMsg(ok ? '已复制存档文本' : '复制失败，请手动全选复制'));
+    });
+    if (importBtn) bindGuardedClick(importBtn, () => {
+      const text = ta ? ta.value : '';
+      const parsed = parseImportPayload(text);
+      if (!parsed.ok) { setSaveIoMsg(`导入失败：${parsed.error}`); return; }
+      const unlocked = [parsed.meta.unlocks.starter ? '传家宝' : null, parsed.meta.unlocks.tier2 ? '二劫' : null, parsed.meta.unlocks.tier3 ? '三劫' : null].filter(Boolean);
+      openConfirmDialog({
+        eyebrow: '存档导入',
+        title: '覆盖当前进度',
+        message: `将导入 道行 ${parsed.meta.dao}、解锁 ${unlocked.length ? unlocked.join(' / ') : '无'}、轮回录 ${parsed.meta.history.length} 条。当前主存档会先写入备份，检查点将清除。`,
+        confirmText: '确认导入',
+        danger: true,
+        onConfirm: () => {
+          const res = importSaveText(text);
+          setSaveIoMsg(res.ok ? '已导入并保存' : `导入失败：${res.error}`);
+          renderRecordModal('save');
+        }
+      });
+    });
+    if (restoreBtn) bindGuardedClick(restoreBtn, () => {
+      const backup = readBackupInfo();
+      if (!backup.exists) { setSaveIoMsg('没有可用备份'); return; }
+      openConfirmDialog({
+        eyebrow: '还原备份',
+        title: '还原上次备份',
+        message: `将用备份${backup.version != null ? `（v${backup.version}）` : ''}覆盖当前进度；当前主存档会先写入备份。`,
+        confirmText: '确认还原',
+        danger: true,
+        onConfirm: () => {
+          const res = restoreBackup();
+          setSaveIoMsg(res.ok ? '已还原备份' : `还原失败：${res.error}`);
+          renderRecordModal('save');
+        }
+      });
+    });
+  }
+
+  function renderRecordModal(tab) {
+    if (!dom.recordModal) return;
+    const validTabs = ['history', 'codex', 'achievements', 'save'];
+    if (tab && validTabs.includes(tab)) recordActiveTab = tab;
+    if (dom.recordTabs) {
+      dom.recordTabs.querySelectorAll('.modal-tab').forEach((btn) => {
+        const on = btn.dataset.tab === recordActiveTab;
+        btn.classList.toggle('is-active', on);
+        btn.setAttribute('aria-selected', on ? 'true' : 'false');
+      });
+    }
+    if (dom.recordBody) dom.recordBody.dataset.activeTab = recordActiveTab;
+    const panels = [
+      ['history', dom.recordPanelHistory],
+      ['codex', dom.recordPanelCodex],
+      ['achievements', dom.recordPanelAchievements],
+      ['save', dom.recordPanelSave]
+    ];
+    for (const [name, el] of panels) {
+      if (!el) continue;
+      const on = name === recordActiveTab;
+      el.classList.toggle('is-hidden', !on);
+      if (!on) continue;
+      if (name === 'history') el.innerHTML = recordHistoryHtml();
+      else if (name === 'codex') {
+        el.innerHTML = recordCodexHtml();
+        el.querySelectorAll('.codex-kind-btn').forEach((btn) => {
+          bindGuardedClick(btn, () => {
+            recordCodexKind = btn.dataset.kind;
+            renderRecordModal('codex');
+          });
+        });
+      } else if (name === 'achievements') el.innerHTML = recordAchievementsHtml();
+      else if (name === 'save') {
+        el.innerHTML = recordSaveHtml();
+        bindRecordSavePanel();
+      }
+    }
+  }
+
+  function isRecordOpen() {
+    return screenStack.isOpen('record');
+  }
+
+  function openRecordModal(tab) {
+    if (!dom.recordScreen || game.state !== 'title' || isConfirmOpen()) return false;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    saveIoMsg = '';
+    renderRecordModal(tab || recordActiveTab);
+    screenStack.pushModal('record', { base: 'title', opener });
+    if (dom.recordModal) dom.recordModal.scrollTop = 0;
+    return true;
+  }
+
+  function closeRecordModal() {
+    return screenStack.popModal('record');
   }
 
   const mobileViewportMq = window.matchMedia ? window.matchMedia('(max-width: 900px), (max-height: 610px)') : null;
@@ -4876,9 +5901,13 @@
   }
 
   function performResetSave() {
+    backupExistingSave('before-reset');
     try { localStorage.removeItem(SAVE_KEY); } catch (err) { /* ignore */ }
     meta = defaultMeta();
-    saveMeta();
+    metaLoadIssue = null;
+    reseedCodexFromMeta();
+    clearCheckpoint();
+    saveMeta({ force: true });
     if (!meta.unlocks.starter) pathPref.starter = null;
     if (pathPref.mode === 'directed') {
       const prefCls = CLASS_DATA[pathPref.cls] ? pathPref.cls : 'sword';
@@ -5254,6 +6283,7 @@
     game.interludeStep = 'root';
     screenStack.setBase('hud', { restoreFocus: false });
     startChapter(game.chapterIndex + 1);
+    saveCheckpointAtChapterStart();
     addEffect('portal', { x: game.player.x, y: game.player.y + 8, color: CLASS_DATA[game.cls].color, r: 26, life: 0.8 });
   }
 
@@ -5466,6 +6496,7 @@
     }
     p.relics.push(id);
     p.relicIds.add(id);
+    identifyForCodex('relics', id);
     def.apply(p);
     if (!opts.silent) {
       showToast(`获得遗物 · ${def.name}`);
@@ -6322,6 +7353,13 @@
       }
       return;
     }
+    if (isRecordOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeRecordModal();
+      }
+      return;
+    }
 
     if (isArrow && !typing) {
       if (['title', 'levelup', 'interlude', 'starter', 'paused'].includes(game.state)) {
@@ -6331,10 +7369,12 @@
     }
 
     if (game.state === 'title') {
-      if (code === 'Digit1' || code === 'Numpad1') selectClass('sword');
-      if (code === 'Digit2' || code === 'Numpad2') selectClass('talisman');
-      if (code === 'Digit3' || code === 'Numpad3') selectClass('thunder');
-      if (code === 'Digit4' || code === 'Numpad4') selectClass('body');
+      if (!typing) {
+        if (code === 'Digit1' || code === 'Numpad1') selectClass('sword');
+        if (code === 'Digit2' || code === 'Numpad2') selectClass('talisman');
+        if (code === 'Digit3' || code === 'Numpad3') selectClass('thunder');
+        if (code === 'Digit4' || code === 'Numpad4') selectClass('body');
+      }
       if (code === 'Enter' || code === 'NumpadEnter') {
         const active = document.activeElement;
         // 焦点位于山门的任何原生控件（职业卡、主修选项、更换传承、难度/解锁/清档、开局按钮）时，
@@ -6407,6 +7447,10 @@
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clearLockTapCandidates();
     if (document.hidden && game.state === 'playing') pauseGame();
+    if (document.hidden && codexDirty) saveMeta();
+  });
+  window.addEventListener('pagehide', () => {
+    if (codexDirty) saveMeta();
   });
   dom.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -7114,6 +8158,7 @@
     if (!Array.isArray(p.fusions)) p.fusions = [];
     game.lockedBoonId = null;
     p.fusions.push(f.id);
+    identifyForCodex('fusions', f.id);
     game.state = 'playing';
     screenStack.popModal('levelup');
     renderFusionOffer();
@@ -7194,6 +8239,7 @@
   function applyUpgradeEffect(u, opts = {}) {
     const p = game.player;
     const stack = p.taken[u.id] || 0;
+    if (!opts.quiet) identifyForCodex('boons', u.id);
     if (Array.isArray(u.tiers) && u.tiers.length) {
       const tier = u.tiers[Math.min(stack, u.tiers.length - 1)];
       if (tier && typeof tier.apply === 'function') tier.apply(p);
@@ -8994,6 +10040,7 @@
   }
 
   function spawnEnemy(type, x = null, y = null, opts = {}) {
+    identifyForCodex('enemies', type);
     const base = ENEMY_TYPES[type];
     if (!base) return null;
     let px = x;
@@ -14832,6 +15879,36 @@
       if (e.target === dom.unlockScreen) closeUnlockModal();
     });
   }
+  if (dom.openRecordBtn) bindGuardedClick(dom.openRecordBtn, () => openRecordModal('history'));
+  if (dom.recordCloseBtn) bindGuardedClick(dom.recordCloseBtn, closeRecordModal);
+  if (dom.recordScreen) {
+    dom.recordScreen.addEventListener('click', (e) => {
+      if (e.target === dom.recordScreen) closeRecordModal();
+    });
+  }
+  if (dom.recordTabs) {
+    dom.recordTabs.querySelectorAll('.modal-tab').forEach((btn) => {
+      bindGuardedClick(btn, () => {
+        renderRecordModal(btn.dataset.tab);
+        if (dom.recordBody) dom.recordBody.scrollTop = 0;
+      });
+    });
+  }
+  if (dom.resumeCheckpointBtn) bindGuardedClick(dom.resumeCheckpointBtn, () => {
+    if (game.state === 'title') resumeCheckpoint();
+  });
+  if (dom.seedInput) {
+    dom.seedInput.addEventListener('input', () => {
+      dom.seedInput.classList.remove('is-invalid');
+      if (dom.seedMsg) dom.seedMsg.textContent = '';
+    });
+  }
+  if (dom.endSeedCopy) bindGuardedClick(dom.endSeedCopy, () => {
+    if (!game.runSeed && !game.seedFixed) return;
+    copyTextToClipboard(fmtSeed(game.runSeed)).then((ok) => {
+      if (dom.endSeedNote) dom.endSeedNote.textContent = ok ? '已复制' : '复制失败，请手动抄录';
+    });
+  });
   if (dom.starterBackBtn) dom.starterBackBtn.addEventListener('click', goHome);
   if (dom.confirmOkBtn) dom.confirmOkBtn.addEventListener('click', () => closeConfirmDialog(true));
   if (dom.confirmCancelBtn) dom.confirmCancelBtn.addEventListener('click', () => closeConfirmDialog(false));
@@ -15580,6 +16657,69 @@
     recentHits() {
       return recentHits.map(hit => ({ ...hit, source: { ...hit.source } }));
     },
+    saveState() {
+      const cp = loadCheckpoint();
+      return {
+        version: meta.saveVersion || SAVE_VERSION,
+        issue: metaLoadIssue,
+        backup: readBackupInfo(),
+        corruptExists: readRawStorage(SAVE_CORRUPT_KEY) != null,
+        checkpoint: cp ? {
+          chapterIndex: cp.chapterIndex,
+          chapterName: CHAPTERS[cp.chapterIndex].name,
+          cls: cp.setup.cls,
+          kills: cp.kills,
+          time: cp.time,
+          level: cp.level,
+          runSeed: cp.runSeed,
+          seedFixed: cp.seedFixed,
+          relics: cp.relicIds.length,
+          boons: Object.keys(cp.taken).length
+        } : null,
+        metaSummary: {
+          dao: meta.dao,
+          difficulty: meta.difficulty,
+          unlocks: { ...meta.unlocks },
+          best: { ...meta.best },
+          clears: meta.clears,
+          victories: meta.victories,
+          tier2Victories: meta.tier2Victories,
+          historyCount: meta.history.length,
+          runs: meta.stats.runs,
+          achievements: earnedAchievementCount()
+        }
+      };
+    },
+    historyState() {
+      return {
+        history: meta.history.map((h) => ({ ...h })),
+        stats: JSON.parse(JSON.stringify(meta.stats)),
+        limit: HISTORY_LIMIT
+      };
+    },
+    codexState() {
+      const out = {};
+      for (const { kind, ids } of CODEX_DEFS) {
+        out[kind] = { seen: [...codexSeen[kind]], total: ids.size };
+      }
+      return out;
+    },
+    achievementState() {
+      return {
+        earned: earnedAchievementCount(),
+        total: ACHIEVEMENTS.length,
+        list: ACHIEVEMENTS.map((a) => ({
+          id: a.id,
+          name: a.name,
+          desc: a.desc,
+          earned: !!meta.achievements[a.id],
+          at: meta.achievements[a.id] || 0
+        }))
+      };
+    },
+    runSeedState() {
+      return { seed: game.runSeed || 0, fixed: !!game.seedFixed, manual: rngManualSeed };
+    },
     snapshot() {
       const p = game.player;
       if (!p) return null;
@@ -15672,6 +16812,17 @@
     openUnlockModal,
     closeUnlockModal,
     isUnlockOpen,
+    openRecordModal,
+    closeRecordModal,
+    isRecordOpen,
+    renderRecordModal,
+    exportSaveText,
+    importSaveText,
+    restoreBackup,
+    reloadSaveState,
+    resumeCheckpoint,
+    hasCheckpoint: () => !!loadCheckpoint(),
+    runSeedState: () => ({ seed: game.runSeed || 0, fixed: !!game.seedFixed }),
     buyUnlock,
     selectDifficulty,
     renderMetaUI,
@@ -15744,6 +16895,7 @@
     enterInterlude,
     chooseInterlude,
     levelUp: showLevelUp,
+    chooseFusion,
     setRng,
     getPoolStats,
     damageEnemy,

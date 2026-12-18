@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070c0b">
   <title>墨境仙劫 | 像素古风肉鸽</title>
   <!-- 修改 style.css / game.js 后请同步递增 ?v= 版本号，否则浏览器可能沿用旧缓存，造成新旧资源混用。 -->
-  <link rel="stylesheet" href="style.css?v=20261218-8">
+  <link rel="stylesheet" href="style.css?v=20261218-10">
 </head>
 <body>
   <div class="page-glow"></div>
@@ -127,9 +127,25 @@
             <span class="unlock-entry-label">藏宝解锁</span>
             <span id="unlock-badge" class="unlock-badge is-hidden" aria-hidden="true"></span>
           </button>
+          <button id="open-record-btn" class="unlock-entry-btn record-entry-btn" type="button" title="轮回录 · 道藏 · 成就 · 存档">
+            <span class="unlock-entry-label">轮回录</span>
+            <span id="record-badge" class="unlock-badge is-hidden" aria-hidden="true"></span>
+          </button>
           <button id="reset-save" class="save-reset" type="button" title="清除道行与解锁进度">清档</button>
         </div>
         <p id="meta-msg" class="meta-msg" aria-live="polite"></p>
+        <div class="title-extras">
+          <p id="meta-issue" class="meta-issue is-hidden" role="status"></p>
+          <div id="checkpoint-row" class="checkpoint-row is-hidden">
+            <button id="resume-checkpoint-btn" class="ghost-button tiny resume-btn" type="button">续行</button>
+            <span id="checkpoint-text" class="checkpoint-text"></span>
+          </div>
+          <div class="seed-row">
+            <label class="seed-label" for="seed-input">命盘种子</label>
+            <input id="seed-input" class="seed-input" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" placeholder="留空随机" aria-describedby="seed-msg">
+            <span id="seed-msg" class="seed-msg" role="status" aria-live="polite"></span>
+          </div>
+        </div>
 
         <div class="choose-head">
           <span>择一脉功法</span>
@@ -277,6 +293,31 @@
       </div>
     </section>
 
+    <!-- ================= 轮回录 ================= -->
+    <section id="record-screen" class="overlay record-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="record-title">
+      <div id="record-modal" class="modal record-modal">
+        <button id="record-close-btn" class="modal-close" type="button" aria-label="关闭轮回录">×</button>
+        <div class="modal-head compact">
+          <small>前尘有痕</small>
+          <h2 id="record-title">轮 回 录</h2>
+          <p>回看历程、道藏与成就，或备份你的修行。</p>
+        </div>
+        <div class="modal-tabs record-tabs" id="record-tabs" role="tablist" aria-label="轮回录视图">
+          <button class="modal-tab is-active" type="button" role="tab" aria-selected="true" data-tab="history">轮回录</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="codex">道藏</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="achievements">成就</button>
+          <button class="modal-tab" type="button" role="tab" aria-selected="false" data-tab="save">存档</button>
+        </div>
+        <div class="record-body" id="record-body" data-active-tab="history">
+          <div id="record-panel-history" class="record-panel" data-panel="history"></div>
+          <div id="record-panel-codex" class="record-panel is-hidden" data-panel="codex"></div>
+          <div id="record-panel-achievements" class="record-panel is-hidden" data-panel="achievements"></div>
+          <div id="record-panel-save" class="record-panel is-hidden" data-panel="save"></div>
+        </div>
+        <div class="modal-hint"><span class="key-hint"><kbd>ESC</kbd> 或 </span>点击空白处返回山门</div>
+      </div>
+    </section>
+
     <!-- ================= 传家宝 ================= -->
     <section id="starter-screen" class="overlay starter-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="starter-title">
       <div class="modal starter-modal">
@@ -396,6 +437,11 @@
             <span>道行</span><b id="end-dao">+0</b>
             <em id="end-unlock"></em>
           </div>
+          <div class="end-seed-row">
+            <span>命盘</span><b id="end-seed">—</b>
+            <button id="end-seed-copy" class="ghost-button tiny end-seed-copy" type="button">复制种子</button>
+            <em id="end-seed-note" role="status" aria-live="polite"></em>
+          </div>
         </section>
         <aside class="daoji end-daoji is-hidden" id="daoji-end" tabindex="0" aria-label="本局道基"></aside>
         <div class="end-daoji-toggle">
@@ -430,6 +476,6 @@
 
   <p class="page-foot">WASD 移动 · 自动出招 · 空格闪避 · Q 功法 · ESC 暂停</p>
 
-  <script src="game.js?v=20261218-8"></script>
+  <script src="game.js?v=20261218-10"></script>
 </body>
 </html>
