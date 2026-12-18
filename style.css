@@ -889,10 +889,24 @@ body.is-playing .touch-zone {
 
 .levelup-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: center;
+  gap: .45em .85em;
   margin-top: 1.15em;
 }
+.reroll-note {
+  color: var(--gold-soft);
+  font-size: max(.74em, 11px);
+  line-height: 1.5;
+  letter-spacing: .04em;
+}
+.reroll-note:empty { display: none; }
 .reroll-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
   padding: .52em 1.35em;
   border: 1px solid var(--border-gold);
   background: rgba(28, 38, 32, .88);
@@ -1382,6 +1396,78 @@ body.is-playing .touch-zone {
 }
 .class-card.is-active .pick-mark { opacity: 1; transform: translateY(0); }
 
+.path-config {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: .42em;
+  margin-top: .85%;
+  animation: rise-in .8s .27s ease both;
+}
+.path-line,
+.starter-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .45em .8em;
+}
+.path-label {
+  color: var(--text-gold);
+  font-family: var(--font-kai);
+  font-size: clamp(11px, .78vw, 13px);
+  letter-spacing: .18em;
+  white-space: nowrap;
+}
+.path-row { display: flex; flex-wrap: wrap; gap: .38em; }
+.path-btn,
+.starter-change-btn {
+  min-height: 36px;
+  padding: .3em .82em;
+  border: 1px solid rgba(232, 221, 195, .16);
+  color: var(--text-secondary);
+  background: rgba(8, 15, 13, .55);
+  font-family: var(--font-kai);
+  font-size: clamp(11px, .76vw, 12.5px);
+  letter-spacing: .1em;
+  cursor: pointer;
+  transition: border-color .18s ease, color .18s ease, background .18s ease, box-shadow .18s ease;
+}
+.path-btn:hover,
+.starter-change-btn:hover {
+  border-color: rgba(216, 176, 106, .48);
+  color: var(--text-gold);
+  background: rgba(18, 31, 26, .78);
+}
+.path-btn:focus-visible,
+.starter-change-btn:focus-visible { outline: 2px solid var(--gold-soft); outline-offset: 2px; }
+.path-btn.is-active {
+  border-color: rgba(216, 176, 106, .82);
+  color: #1a1207;
+  background: linear-gradient(180deg, #e3c58d, #c8a361);
+  box-shadow: 0 0 14px rgba(216, 176, 106, .2);
+}
+.path-note {
+  color: var(--text-muted);
+  font-size: clamp(10px, .68vw, 11.5px);
+  letter-spacing: .05em;
+}
+.starter-chosen {
+  color: var(--text-gold);
+  font-family: var(--font-kai);
+  font-size: clamp(11px, .76vw, 12.5px);
+  letter-spacing: .08em;
+}
+.starter-change-btn {
+  border-color: rgba(143, 226, 201, .34);
+  color: #baf1e0;
+  background: rgba(12, 28, 24, .62);
+}
+.starter-change-btn:hover {
+  border-color: rgba(143, 226, 201, .64);
+  color: #d9fbf0;
+  background: rgba(18, 40, 34, .82);
+}
+
 .start-foot {
   display: flex;
   align-items: flex-end;
@@ -1564,7 +1650,8 @@ body.is-playing .touch-zone {
 .daoji-stat {
   display: flex;
   align-items: baseline;
-  gap: .34em;
+  flex-wrap: wrap;
+  gap: .14em .34em;
   min-width: 0;
   padding: .28em .44em;
   border-left: 2px solid rgba(143, 226, 201, .42);
@@ -1595,6 +1682,27 @@ body.is-playing .touch-zone {
   font-variant-numeric: tabular-nums;
   letter-spacing: .01em;
   white-space: nowrap;
+}
+.daoji-stat-notes {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: .1em .55em;
+  min-width: 0;
+  font-size: max(.66em, 10.5px);
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.daoji-stat-extra {
+  color: var(--jade);
+  letter-spacing: .01em;
+  white-space: nowrap;
+}
+.daoji-stat-source {
+  min-width: 0;
+  color: var(--text-muted);
+  letter-spacing: .01em;
+  overflow-wrap: anywhere;
 }
 .daoji-others {
   margin-top: .62em;
@@ -1646,11 +1754,52 @@ body.is-playing .touch-zone {
 }
 .daoji-boon {
   display: flex;
-  align-items: center;
-  gap: .44em;
-  padding: .28em .36em;
+  flex-direction: column;
+  gap: .18em;
+  padding: .34em .4em;
   border-bottom: 1px dashed rgba(232, 221, 195, .16);
 }
+.daoji-boon-head {
+  display: flex;
+  align-items: center;
+  gap: .44em;
+  min-width: 0;
+}
+.daoji-boon-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .22em .3em;
+}
+.daoji-boon-role,
+.daoji-boon-tag {
+  flex: none;
+  padding: .06em .38em;
+  border: 1px solid rgba(155, 200, 221, .38);
+  background: rgba(155, 200, 221, .07);
+  color: #bde2f2;
+  font-size: max(.64em, 10px);
+  letter-spacing: .04em;
+  white-space: nowrap;
+}
+.daoji-boon-role {
+  border-color: rgba(241, 213, 155, .48);
+  background: rgba(216, 176, 106, .1);
+  color: var(--gold-soft);
+}
+.daoji-boon-current,
+.daoji-boon-next,
+.daoji-boon-links {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: max(.68em, 10.8px);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.daoji-boon-current { color: var(--text-primary); }
+.daoji-boon-next { color: var(--text-secondary); }
+.daoji-boon-next.is-capstone { color: var(--gold-soft); }
+.daoji-boon-links { color: var(--text-muted); }
 .daoji-boon-glyph {
   display: grid;
   place-items: center;
@@ -1707,6 +1856,12 @@ body.is-playing .touch-zone {
 }
 .daoji-anomaly-row b { color: var(--gold-soft); font-weight: 600; white-space: nowrap; }
 .daoji-anomaly-row span { color: var(--text-secondary); }
+.daoji-anomaly-note {
+  margin: .12em 0 0;
+  color: var(--text-muted);
+  font-size: max(.66em, 10.5px);
+  line-height: 1.5;
+}
 .daoji-empty {
   margin: .48em 0;
   color: var(--text-muted);
@@ -1953,6 +2108,168 @@ body.is-playing .touch-zone {
   font-size: 1.12em;
   color: var(--text-primary);
 }
+.upgrade-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+.upgrade-slot .upgrade-card { flex: 1 1 auto; width: 100%; }
+.upgrade-controls {
+  display: flex;
+  align-items: center;
+  gap: .4em;
+  margin-top: .45em;
+}
+.upgrade-detail-btn,
+.upgrade-lock-btn {
+  min-height: 36px;
+  padding: .3em .75em;
+  border: 1px solid rgba(143, 226, 201, .34);
+  background: rgba(143, 226, 201, .06);
+  color: var(--text-secondary);
+  font-family: var(--font-song);
+  font-size: max(.72em, 11.5px);
+  letter-spacing: .08em;
+  cursor: pointer;
+  transition: border-color .2s ease, color .2s ease, background .2s ease;
+}
+.upgrade-detail-btn:hover,
+.upgrade-lock-btn:hover {
+  border-color: rgba(143, 226, 201, .72);
+  color: var(--text-primary);
+}
+.upgrade-detail-btn:focus-visible,
+.upgrade-lock-btn:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 2px;
+}
+.upgrade-detail-btn[aria-expanded="true"] {
+  border-color: rgba(241, 213, 155, .78);
+  background: rgba(216, 176, 106, .12);
+  color: var(--gold-soft);
+}
+.upgrade-detail-btn:disabled,
+.upgrade-lock-btn:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+}
+.upgrade-lock-btn.is-locked,
+.upgrade-lock-btn[aria-pressed="true"] {
+  border-color: rgba(241, 213, 155, .82);
+  background: rgba(216, 176, 106, .16);
+  color: var(--gold-soft);
+  font-weight: 600;
+}
+.upgrade-slot.is-locked .upgrade-card {
+  border-color: rgba(241, 213, 155, .78);
+  box-shadow: inset 0 0 0 1px rgba(241, 213, 155, .24);
+}
+.upgrade-lock-mark {
+  display: inline-block;
+  align-self: flex-start;
+  margin-top: .45em;
+  padding: .08em .5em;
+  border: 1px dashed rgba(241, 213, 155, .68);
+  color: var(--gold-soft);
+  font-size: max(.68em, 10.5px);
+  letter-spacing: .08em;
+  line-height: 1.5;
+}
+.upgrade-lock-mark.is-hidden { display: none; }
+.upgrade-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35em;
+  margin-top: .55em;
+}
+.upgrade-tag,
+.upgrade-role {
+  display: inline-block;
+  padding: .1em .5em;
+  border: 1px solid rgba(143, 226, 201, .32);
+  background: rgba(143, 226, 201, .05);
+  color: rgba(159, 226, 205, .94);
+  font-size: max(.68em, 10.5px);
+  letter-spacing: .06em;
+  line-height: 1.5;
+}
+.upgrade-role {
+  border-color: rgba(241, 213, 155, .48);
+  background: rgba(216, 176, 106, .1);
+  color: var(--gold-soft);
+}
+.upgrade-progress {
+  margin: .6em 0 0;
+  color: var(--text-secondary);
+  font-size: max(.74em, 11.5px);
+  line-height: 1.55;
+  letter-spacing: .04em;
+}
+.upgrade-before {
+  margin: .42em 0 0;
+  color: var(--text-secondary);
+  font-size: clamp(11.5px, .82vw, 13px);
+  line-height: 1.6;
+  letter-spacing: .03em;
+}
+.upgrade-before b { color: var(--text-primary); font-weight: 600; }
+.upgrade-compare {
+  display: flex;
+  flex-direction: column;
+  gap: .18em;
+  margin: .55em 0 0;
+  padding: .48em .6em;
+  border-left: 2px solid rgba(143, 226, 201, .38);
+  background: rgba(143, 226, 201, .05);
+  color: var(--text-primary);
+  font-size: max(.74em, 11.5px);
+  line-height: 1.6;
+  letter-spacing: .02em;
+}
+.upgrade-compare-row { display: flex; flex-wrap: wrap; gap: .28em; align-items: baseline; }
+.upgrade-compare-label { color: var(--text-secondary); }
+.upgrade-compare-before { color: var(--text-primary); }
+.upgrade-compare-arrow { color: var(--gold-soft); }
+.upgrade-compare-after { color: var(--jade); font-weight: 600; }
+.upgrade-card[data-rarity="rare"] .upgrade-compare-after { color: var(--frost); }
+.upgrade-card[data-rarity="epic"] .upgrade-compare-after { color: var(--gold-soft); }
+.upgrade-mechanism {
+  margin: .55em 0 0;
+  padding: .42em .6em;
+  border-left: 2px solid rgba(232, 221, 195, .26);
+  color: var(--text-secondary);
+  font-size: max(.74em, 11.5px);
+  line-height: 1.55;
+}
+.upgrade-capstone-hint {
+  margin: .5em 0 0;
+  color: var(--gold-soft);
+  font-size: clamp(11.5px, .82vw, 13px);
+  line-height: 1.6;
+  letter-spacing: .03em;
+}
+.upgrade-capstone-hint.is-now { font-weight: 600; }
+.upgrade-links {
+  margin: .45em 0 0;
+  color: var(--text-secondary);
+  font-size: max(.72em, 11px);
+  line-height: 1.55;
+  letter-spacing: .03em;
+}
+.upgrade-detail {
+  margin-top: .45em;
+  padding: .65em .75em;
+  border: 1px dashed rgba(143, 226, 201, .3);
+  background: rgba(8, 15, 12, .72);
+  color: var(--text-secondary);
+  font-size: max(.72em, 11.5px);
+  line-height: 1.65;
+  letter-spacing: .02em;
+}
+.upgrade-detail.is-hidden { display: none; }
+.upgrade-detail p { margin: .22em 0; }
+.upgrade-detail b { color: var(--text-primary); font-weight: 600; }
 
 /* ============================================================
    Pause
@@ -2836,6 +3153,10 @@ body.is-playing .touch-zone {
   border-color: rgba(216, 176, 106, .38);
   background: linear-gradient(155deg, rgba(22, 36, 31, .96), rgba(8, 14, 12, .98));
 }
+.reward-card:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 2px;
+}
 .reward-card .upgrade-meta small {
   color: var(--text-gold);
   font-size: max(.74em, 11.5px);
@@ -2868,15 +3189,67 @@ body.is-playing .touch-zone {
   flex-direction: column;
   width: min(56%, 680px);
   max-height: 94%;
-  overflow-y: auto;
   transition: width .22s ease;
 }
-.end-modal > * { flex: none; }
 .end-modal.has-daoji { width: min(82%, 860px); }
+.end-modal.has-daoji .end-report { display: none; }
+/* 结算与道基轮换在同一滚动区，下方按钮不覆盖记录。 */
+.end-report,
+.end-daoji {
+  flex: 0 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(232, 221, 195, .26) transparent;
+}
+.end-report { padding-top: .25em; }
+.end-report:focus-visible,
+.end-daoji:focus-visible,
+#end-recap summary:focus-visible { outline: 1px solid var(--gold-soft); outline-offset: -2px; }
+#end-copy { color: var(--text-primary); line-height: 1.65; word-break: keep-all; overflow-wrap: anywhere; }
+#end-recap { margin-top: .35em; }
+#end-recap summary {
+  width: fit-content;
+  margin: auto;
+  padding: .65em 1em;
+  cursor: pointer;
+  font-family: var(--font-kai);
+  color: var(--gold-soft);
+  letter-spacing: .12em;
+}
+#end-recap ol {
+  margin: 0;
+  padding: 0;
+  font-size: max(.88em, 13px);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+#end-recap li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) 4.4em 6em;
+  align-items: center;
+  gap: .25em .65em;
+  padding: .55em .4em;
+  border-top: 1px solid var(--border-subtle);
+  line-height: 1.5;
+}
+#end-recap small { color: var(--text-secondary); font-size: .95em; }
+#end-recap span { overflow-wrap: anywhere; }
+#end-recap em {
+  justify-self: end;
+  padding: 0 .35em;
+  border: 1px solid var(--jade-deep);
+  color: var(--jade);
+  font: normal 1em/1.45 var(--font-kai);
+}
+#end-recap .fatal { color: #f6bdac; border-color: var(--vermillion); background: rgba(185, 73, 61, .16); }
+#end-recap b { grid-column: -2; justify-self: end; font-weight: 500; white-space: nowrap; }
+.end-actions, .end-daoji-toggle { flex: none; }
 .end-stats {
-  grid-template-columns: repeat(5, 1fr);
-  margin: 1.35em 0 1em;
-  padding: .95em 0;
+  grid-template-columns: .8fr 1fr 1fr 1fr minmax(8.5em, 1.3fr);
+  margin: 1em 0 .8em;
+  padding: .8em 0;
   border-top: 1px solid var(--border-subtle);
   border-bottom: 1px solid var(--border-subtle);
   background: rgba(232, 221, 195, .025);
@@ -2940,16 +3313,7 @@ body.is-playing .touch-zone {
   border-color: var(--border-gold-strong);
   background: rgba(24, 39, 33, .92);
 }
-.end-daoji {
-  flex: 1 1 auto;
-  min-height: 180px;
-  max-height: clamp(210px, 38dvh, 380px);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  margin: 0 0 1em;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(232, 221, 195, .26) transparent;
-}
+.end-daoji { margin: 0 0 1em; }
 .end-daoji .daoji-scroll {
   flex: none;
   overflow: visible;
@@ -3071,6 +3435,10 @@ body.is-playing .touch-zone {
   .class-perks { font-size: 11px; }
   .art-preview span { font-size: 11px; }
   .choose-head { margin-top: 14px; margin-bottom: 10px; }
+  .path-config { gap: .55em; margin-top: 12px; }
+  .path-btn,
+  .starter-change-btn { min-height: 36px; padding: .4em .9em; font-size: 12px; }
+  .path-note { flex-basis: 100%; }
   .start-foot { margin-top: 16px; }
   .controls-hint { gap: .5em .9em; }
   .hero-meta { margin-top: .7em; gap: 8px 10px; }
@@ -3154,6 +3522,8 @@ body.is-playing .touch-zone {
   .interlude-body.has-daoji .interlude-grid { margin-top: 0; }
   .upgrade-card { min-height: 10.5em; padding: .9em .95em .8em; }
   .reward-card { min-height: 0; }
+  .upgrade-detail-btn,
+  .upgrade-lock-btn { min-height: 36px; padding: .4em .9em; font-size: 12px; }
 }
 
 @media (max-width: 700px) {
@@ -3217,10 +3587,15 @@ body.is-playing .touch-zone {
   .end-stats > div:nth-child(3),
   .end-stats > div:nth-child(5) { border-right: 0; }
   .end-stats > div:nth-child(5) { grid-column: span 2; }
-  .end-daoji { max-height: clamp(190px, 36dvh, 340px); }
-  .end-actions { flex-wrap: wrap; }
   .end-actions .ink-button,
-  .end-actions .ghost-button { flex: 1 1 0; min-width: 7.5em; }
+  .end-actions .ghost-button { flex: 1 1 0; min-width: 0; padding-inline: .4em; gap: .4em; }
+}
+
+@media (max-width: 520px) {
+  #end-recap li { grid-template-columns: minmax(0, 1fr) auto; }
+  #end-recap span { grid-row: 2; }
+  #end-recap b { grid-row: 2; }
+  #end-copy { letter-spacing: .03em; text-wrap: balance; }
 }
 
 @media (max-width: 640px) {
@@ -3244,6 +3619,11 @@ body.is-playing .touch-zone {
     white-space: normal;
     overflow-wrap: anywhere;
   }
+  .daoji-stat-extra,
+  .daoji-stat-source {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
   .daoji-other {
     min-width: 0;
     flex-wrap: wrap;
@@ -3264,21 +3644,9 @@ body.is-playing .touch-zone {
   .end-modal .modal-head h2 { font-size: 1.65em; }
   .end-stats { margin: .75em 0 .65em; padding: .55em 0; }
   .end-dao { margin: 0 0 .65em; padding: .4em .75em; }
-  .end-daoji-toggle { margin: 0 0 .6em; }
-  .end-daoji {
-    flex: none;
-    min-height: 0;
-    max-height: none;
-    overflow: visible;
-  }
-  .end-actions {
-    position: sticky;
-    bottom: -.95em;
-    z-index: 2;
-    margin-bottom: -.95em;
-    padding: .7em 0 .95em;
-    background: linear-gradient(180deg, rgba(6, 11, 10, 0), rgba(6, 11, 10, .96) 26%, rgba(6, 11, 10, .99));
-  }
+  .end-daoji-toggle { margin: .35em 0 .6em; }
+  .end-daoji { margin: 0; }
+  .end-actions button { padding-block: .6em; }
 }
 
 @media (max-height: 610px) and (min-width: 641px) {

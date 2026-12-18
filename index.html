@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070c0b">
   <title>墨境仙劫 | 像素古风肉鸽</title>
   <!-- 修改 style.css / game.js 后请同步递增 ?v= 版本号，否则浏览器可能沿用旧缓存，造成新旧资源混用。 -->
-  <link rel="stylesheet" href="style.css?v=20261217-7">
+  <link rel="stylesheet" href="style.css?v=20261218-5">
 </head>
 <body>
   <div class="page-glow"></div>
@@ -219,6 +219,19 @@
           </button>
         </div>
 
+        <div class="path-config" id="path-config">
+          <div class="path-line">
+            <span class="path-label">主修道途</span>
+            <div class="path-row" id="path-row" role="group" aria-label="主修道途"></div>
+            <small class="path-note" id="path-note"></small>
+          </div>
+          <div class="starter-line is-hidden" id="starter-line">
+            <span class="path-label">传承</span>
+            <span class="starter-chosen" id="starter-chosen">尚未选择</span>
+            <button class="starter-change-btn" id="starter-change-btn" type="button">更换传承</button>
+          </div>
+        </div>
+
         <footer class="start-foot">
           <div class="controls-hint">
             <span class="key-hint"><kbd>WASD</kbd> 移动</span>
@@ -310,6 +323,7 @@
         </div>
         <div class="levelup-actions">
           <button type="button" class="reroll-btn" id="reroll-btn">重掷 · 余 3</button>
+          <span id="reroll-note" class="reroll-note" role="status" aria-live="polite"></span>
         </div>
         <div class="modal-hint">点击卡牌<span class="key-hint"> 或 按 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 选择 · <kbd>R</kbd> 重掷</span></div>
       </div>
@@ -348,27 +362,33 @@
     <!-- ================= 结算 ================= -->
     <section id="end-screen" class="overlay end-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="end-title">
       <div class="modal end-modal">
-        <div class="end-emblem" id="end-emblem">陨</div>
-        <div class="modal-head">
-          <small id="end-eyebrow">魂归墨海</small>
-          <h2 id="end-title">道 陨</h2>
-          <p id="end-copy">妖风蚀骨，道心不灭。</p>
-        </div>
-        <div class="end-stats">
-          <div><span>斩妖</span><b id="end-kills">0</b></div>
-          <div><span>境界</span><b id="end-level">一重</b></div>
-          <div><span>存活</span><b id="end-time">00:00</b></div>
-          <div><span>功法</span><b id="end-class">青莲剑宗</b></div>
-          <div><span>止步</span><b id="end-chapter">第一章 · 妖山</b></div>
-        </div>
-        <div class="end-dao">
-          <span>道行</span><b id="end-dao">+0</b>
-          <em id="end-unlock"></em>
-        </div>
+        <section class="end-report" tabindex="0" aria-label="本局结算">
+          <div class="end-emblem" id="end-emblem">陨</div>
+          <div class="modal-head">
+            <small id="end-eyebrow">魂归墨海</small>
+            <h2 id="end-title">道 陨</h2>
+            <p id="end-copy">妖风蚀骨，道心不灭。</p>
+          </div>
+          <details id="end-recap" hidden>
+            <summary></summary>
+            <ol></ol>
+          </details>
+          <div class="end-stats">
+            <div><span>斩妖</span><b id="end-kills">0</b></div>
+            <div><span>境界</span><b id="end-level">一重</b></div>
+            <div><span>存活</span><b id="end-time">00:00</b></div>
+            <div><span>所选脉</span><b id="end-class">青莲剑宗</b></div>
+            <div><span>止步</span><b id="end-chapter">第一章 · 妖山</b></div>
+          </div>
+          <div class="end-dao">
+            <span>道行</span><b id="end-dao">+0</b>
+            <em id="end-unlock"></em>
+          </div>
+        </section>
+        <aside class="daoji end-daoji is-hidden" id="daoji-end" tabindex="0" aria-label="本局道基"></aside>
         <div class="end-daoji-toggle">
           <button id="end-daoji-btn" class="ghost-button tiny end-daoji-btn" type="button" aria-expanded="false" aria-controls="daoji-end">查看本局道基</button>
         </div>
-        <aside class="daoji end-daoji is-hidden" id="daoji-end" aria-label="本局道基"></aside>
         <div class="end-actions">
           <button id="again-btn" class="ink-button" type="button"><span>再入墨境</span><i>→</i></button>
           <button id="home-btn" class="ghost-button" type="button">重返山门</button>
@@ -398,6 +418,6 @@
 
   <p class="page-foot">WASD 移动 · 自动出招 · 空格闪避 · Q 功法 · ESC 暂停</p>
 
-  <script src="game.js?v=20261217-7"></script>
+  <script src="game.js?v=20261218-5"></script>
 </body>
 </html>
