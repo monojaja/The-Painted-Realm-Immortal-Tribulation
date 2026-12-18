@@ -268,6 +268,38 @@
     respiteChip: $('respite-chip'),
     respiteText: $('respite-text'),
     pauseDamageBtn: $('pause-damage-numbers-btn'),
+    pauseSettingsBtn: $('pause-settings-btn'),
+    pauseGuideBtn: $('pause-guide-btn'),
+    openSettingsBtn: $('open-settings-btn'),
+    openGuideBtn: $('open-guide-btn'),
+    settingsScreen: $('settings-screen'),
+    settingsModal: $('settings-modal'),
+    settingsCloseBtn: $('settings-close-btn'),
+    settingsQualityStandard: $('settings-quality-standard'),
+    settingsQualityLite: $('settings-quality-lite'),
+    settingsQualityNote: $('settings-quality-note'),
+    settingsMotionBtn: $('settings-motion-btn'),
+    settingsShakeBtn: $('settings-shake-btn'),
+    settingsFlashBtn: $('settings-flash-btn'),
+    settingsHitstopBtn: $('settings-hitstop-btn'),
+    settingsDamageBtn: $('settings-damage-btn'),
+    settingsResetBtn: $('settings-reset-btn'),
+    settingsAdvanced: $('settings-advanced'),
+    settingsVolume: $('settings-volume'),
+    settingsVolumeValue: $('settings-volume-value'),
+    settingsMuteBtn: $('settings-mute-btn'),
+    guideScreen: $('guide-screen'),
+    guideModal: $('guide-modal'),
+    guideCloseBtn: $('guide-close-btn'),
+    guideBody: $('guide-body'),
+    guideResetTipsBtn: $('guide-reset-tips-btn'),
+    guideSkipTipsBtn: $('guide-skip-tips-btn'),
+    guideNote: $('guide-note'),
+    tipBanner: $('tip-banner'),
+    tipText: $('tip-text'),
+    tipOkBtn: $('tip-ok-btn'),
+    tipSkipBtn: $('tip-skip-btn'),
+    endNext: $('end-next'),
     toast: $('toast'),
     banner: $('banner'),
     upgradeGrid: $('upgrade-grid'),
@@ -3346,6 +3378,7 @@
     master: null,
     muted: initialAudioPrefs.muted,
     volume: initialAudioPrefs.volume,
+    _lastKillAt: -Infinity,
     applyGain() {
       if (!this.master) return;
       const target = this.muted ? 0 : AUDIO_BASE_GAIN * (this.volume / 100);
@@ -3442,6 +3475,10 @@
       this.noise(0.8, 0.04, 240);
     },
     kill() {
+      // 高频限流：密集清场时同一瞬间只保留一次击杀短音，避免叠成噪音（Q81）。
+      const now = (typeof performance !== 'undefined' && typeof performance.now === 'function') ? performance.now() : Date.now();
+      if (now - this._lastKillAt < 45) return;
+      this._lastKillAt = now;
       this.tone(220, 0.07, 'triangle', 0.014, 160);
     }
   };
@@ -3468,6 +3505,18 @@
     }
     if (dom.volumeValue) {
       dom.volumeValue.textContent = `${volume}%`;
+    }
+    if (dom.settingsMuteBtn) {
+      dom.settingsMuteBtn.classList.toggle('is-muted', muted);
+      dom.settingsMuteBtn.textContent = muted ? '已静音' : '音效：开';
+      dom.settingsMuteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
+    }
+    if (dom.settingsVolume) {
+      dom.settingsVolume.value = String(volume);
+      dom.settingsVolume.style.setProperty('--vol-pct', `${volume}%`);
+    }
+    if (dom.settingsVolumeValue) {
+      dom.settingsVolumeValue.textContent = `${volume}%`;
     }
   }
 
@@ -3511,11 +3560,17 @@
   }
 
   function syncUiPrefsUI() {
-    if (!dom.pauseDamageBtn) return;
     const on = damageNumbersOn();
-    dom.pauseDamageBtn.textContent = on ? '伤害数字：开' : '伤害数字：关';
-    dom.pauseDamageBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
-    dom.pauseDamageBtn.classList.toggle('is-off', !on);
+    if (dom.pauseDamageBtn) {
+      dom.pauseDamageBtn.textContent = on ? '伤害数字：开' : '伤害数字：关';
+      dom.pauseDamageBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      dom.pauseDamageBtn.classList.toggle('is-off', !on);
+    }
+    if (dom.settingsDamageBtn) {
+      dom.settingsDamageBtn.textContent = on ? '伤害数字：开' : '伤害数字：关';
+      dom.settingsDamageBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+      dom.settingsDamageBtn.classList.toggle('is-off', !on);
+    }
   }
 
   function toggleDamageNumbers(force) {
@@ -3524,6 +3579,213 @@
     saveUiPrefs();
     syncUiPrefsUI();
     return next;
+  }
+
+  /* ============================================================
+     显示偏好（第六阶段 · 丹青入境：只影响表现，不改规则）
+     ============================================================ */
+  const DISPLAY_PREF_DEFAULTS = Object.freeze({
+    version: 1,
+    quality: 'standard',
+    reduceMotion: false,
+    screenShake: true,
+    screenFlash: true,
+    hitstop: true
+  });
+
+  function sanitizeDisplayPrefs(raw) {
+    const out = { ...DISPLAY_PREF_DEFAULTS };
+    if (!raw || typeof raw !== 'object') return out;
+    if (raw.quality === 'standard' || raw.quality === 'lite') out.quality = raw.quality;
+    ['reduceMotion', 'screenShake', 'screenFlash', 'hitstop'].forEach((key) => {
+      if (typeof raw[key] === 'boolean') out[key] = raw[key];
+    });
+    return out;
+  }
+
+  function loadDisplayPrefs() {
+    try {
+      const raw = localStorage.getItem(DISPLAY_PREF_KEY);
+      if (!raw) return { ...DISPLAY_PREF_DEFAULTS };
+      return sanitizeDisplayPrefs(JSON.parse(raw));
+    } catch (err) {
+      return { ...DISPLAY_PREF_DEFAULTS };
+    }
+  }
+
+  let displayPrefs = loadDisplayPrefs();
+  const systemReducedMq = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
+
+  function saveDisplayPrefs() {
+    try {
+      localStorage.setItem(DISPLAY_PREF_KEY, JSON.stringify(sanitizeDisplayPrefs(displayPrefs)));
+    } catch (err) { /* ignore */ }
+  }
+
+  function qualityLite() { return displayPrefs.quality === 'lite'; }
+  function motionReduced() { return !!displayPrefs.reduceMotion || !!(systemReducedMq && systemReducedMq.matches); }
+  function shakeActive() { return !!displayPrefs.screenShake && !motionReduced(); }
+  function flashActive() { return !!displayPrefs.screenFlash && !motionReduced(); }
+  function hitstopActive() { return !!displayPrefs.hitstop && !motionReduced(); }
+
+  function effectiveMotion() {
+    return {
+      qualityLite: qualityLite(),
+      motionReduced: motionReduced(),
+      shake: shakeActive(),
+      flash: flashActive(),
+      hitstop: hitstopActive()
+    };
+  }
+
+  function applyDisplayPrefsDom() {
+    const lite = qualityLite();
+    const reduced = motionReduced();
+    [document.documentElement, document.body].forEach((el) => {
+      if (!el) return;
+      el.classList.toggle('quality-lite', lite);
+      el.classList.toggle('reduce-motion', reduced);
+    });
+    syncDisplayUI();
+    syncUiPrefsUI();
+  }
+
+  function syncDisplayUI() {
+    const p = displayPrefs;
+    if (dom.settingsQualityStandard) {
+      const on = p.quality === 'standard';
+      dom.settingsQualityStandard.setAttribute('aria-pressed', on ? 'true' : 'false');
+      dom.settingsQualityStandard.classList.toggle('is-active', on);
+    }
+    if (dom.settingsQualityLite) {
+      const on = p.quality === 'lite';
+      dom.settingsQualityLite.setAttribute('aria-pressed', on ? 'true' : 'false');
+      dom.settingsQualityLite.classList.toggle('is-active', on);
+    }
+    if (dom.settingsQualityNote) {
+      dom.settingsQualityNote.textContent = p.quality === 'lite'
+        ? '简约：减少粒子、天气、墨渍与光晕模糊；战斗规则与随机流不变。'
+        : '标准：完整水墨粒子、天气、光晕与动效。';
+    }
+    const setToggle = (el, on, label) => {
+      if (!el) return;
+      el.textContent = `${label}：${on ? '开' : '关'}`;
+      el.setAttribute('aria-pressed', on ? 'true' : 'false');
+      el.classList.toggle('is-off', !on);
+    };
+    setToggle(dom.settingsMotionBtn, !!p.reduceMotion, '减少动态效果');
+    setToggle(dom.settingsShakeBtn, !!p.screenShake, '震屏');
+    setToggle(dom.settingsFlashBtn, !!p.screenFlash, '闪光');
+    setToggle(dom.settingsHitstopBtn, !!p.hitstop, '命中顿帧');
+  }
+
+  function setDisplayPref(key, value) {
+    if (key === 'quality') {
+      displayPrefs.quality = value === 'lite' ? 'lite' : 'standard';
+    } else if (key === 'reduceMotion' || key === 'screenShake' || key === 'screenFlash' || key === 'hitstop') {
+      displayPrefs[key] = !!value;
+    } else {
+      return undefined;
+    }
+    saveDisplayPrefs();
+    applyDisplayPrefsDom();
+    return displayPrefs[key];
+  }
+
+  function toggleDisplayPref(key, force) {
+    const cur = key === 'quality' ? qualityLite() : !!displayPrefs[key];
+    const next = typeof force === 'boolean' ? force : !cur;
+    setDisplayPref(key, key === 'quality' ? (next ? 'lite' : 'standard') : next);
+    return key === 'quality' ? qualityLite() : !!displayPrefs[key];
+  }
+
+  function resetDisplayPrefs() {
+    displayPrefs = { ...DISPLAY_PREF_DEFAULTS };
+    saveDisplayPrefs();
+    toggleDamageNumbers(true);
+    applyDisplayPrefsDom();
+    return { ...displayPrefs };
+  }
+
+  /* ============================================================
+     指南与情境新手提示（第六阶段 · 丹青入境）
+     ============================================================ */
+  const TIP_TEXTS = Object.freeze({
+    move: '初入墨境：靠近妖物会自动出招；WASD／左侧摇杆移动，空格／闪避键踏风。',
+    levelup: '悟道择一门机缘：点击卡牌或按 1/2/3；按 R 重掷，卡角可锁定灵光。',
+    interlude: '劫余已过：续行点已留存；结算、新局或清档会清除它。'
+  });
+  const TIP_KEYS = Object.keys(TIP_TEXTS);
+
+  function sanitizeTips(raw) {
+    const out = { version: 1, skipped: false, seen: {} };
+    if (!raw || typeof raw !== 'object') return out;
+    out.skipped = raw.skipped === true;
+    if (raw.seen && typeof raw.seen === 'object') {
+      TIP_KEYS.forEach((key) => { if (raw.seen[key] === true) out.seen[key] = true; });
+    }
+    return out;
+  }
+
+  function loadTips() {
+    try {
+      const raw = localStorage.getItem(TIPS_KEY);
+      if (!raw) return { version: 1, skipped: false, seen: {} };
+      return sanitizeTips(JSON.parse(raw));
+    } catch (err) {
+      return { version: 1, skipped: false, seen: {} };
+    }
+  }
+
+  let tipsState = loadTips();
+  let tipsDirty = false;
+  let tipsForce = false;
+  let activeTipKey = null;
+
+  function isVeteranPlayer() { return !!(meta && meta.stats && meta.stats.runs > 0); }
+
+  function saveTips() {
+    try {
+      localStorage.setItem(TIPS_KEY, JSON.stringify(sanitizeTips(tipsState)));
+      tipsDirty = false;
+    } catch (err) { /* ignore */ }
+  }
+
+  function hideTipBanner() {
+    activeTipKey = null;
+    if (dom.tipBanner) dom.tipBanner.classList.add('is-hidden');
+  }
+
+  function maybeShowTip(key) {
+    if (!TIP_TEXTS[key] || game.state !== 'playing') return false;
+    if (!dom.tipBanner || !dom.tipText) return false;
+    if (isVeteranPlayer() && !tipsForce) return false;
+    if (tipsState.skipped || tipsState.seen[key]) return false;
+    tipsState.seen[key] = true;
+    tipsDirty = true;
+    activeTipKey = key;
+    dom.tipText.textContent = TIP_TEXTS[key];
+    dom.tipBanner.classList.remove('is-hidden');
+    return true;
+  }
+
+  function dismissTip() {
+    if (activeTipKey) tipsState.seen[activeTipKey] = true;
+    saveTips();
+    hideTipBanner();
+  }
+
+  function skipAllTips() {
+    tipsState.skipped = true;
+    saveTips();
+    hideTipBanner();
+  }
+
+  function resetTips() {
+    tipsState = { version: 1, skipped: false, seen: {} };
+    tipsForce = true;
+    saveTips();
+    hideTipBanner();
   }
 
   function clearLockTapCandidates() {
@@ -4544,6 +4806,16 @@
         hideBase: false,
         getDefaultFocus: () => dom.recordCloseBtn || (dom.recordTabs ? dom.recordTabs.querySelector('.modal-tab.is-active') : null)
       },
+      settings: {
+        getEl: () => dom.settingsScreen,
+        hideBase: false,
+        getDefaultFocus: () => dom.settingsCloseBtn || dom.settingsQualityStandard
+      },
+      guide: {
+        getEl: () => dom.guideScreen,
+        hideBase: false,
+        getDefaultFocus: () => dom.guideCloseBtn || (dom.guideBody ? dom.guideBody.querySelector('h3') : null)
+      },
       starter: {
         getEl: () => dom.starterScreen,
         hideBase: true,
@@ -4990,6 +5262,7 @@
     startChapter(0);
     addEffect('portal', { x: game.player.x, y: game.player.y + 8, color: CLASS_DATA[game.cls].color, r: 26, life: 0.8 });
     showToast('妖气自四方而来 · 自动出招已开启');
+    maybeShowTip('move');
   }
 
   function startChapter(index) {
@@ -5059,6 +5332,7 @@
   function goHome() {
     closeConfirmDialog(false);
     closeUnlockModal();
+    hideTipBanner();
     clearEndDaoji();
     clearRunRecap();
     closeRelicPopover();
@@ -5104,6 +5378,7 @@
   function pauseGame() {
     if (game.state !== 'playing') return;
     closeRelicPopover();
+    hideTipBanner();
     game.state = 'paused';
     clearLockTapCandidates();
     syncAudioUI();
@@ -5187,9 +5462,50 @@
     }));
   }
 
+  function isSettingsOpen() { return screenStack.isOpen('settings'); }
+
+  function openSettingsModal() {
+    if (!dom.settingsScreen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    syncDisplayUI();
+    syncAudioUI();
+    syncUiPrefsUI();
+    screenStack.pushModal('settings', { opener });
+  }
+
+  function closeSettingsModal() {
+    return screenStack.popModal('settings');
+  }
+
+  function isGuideOpen() { return screenStack.isOpen('guide'); }
+
+  function openGuideModal() {
+    if (!dom.guideScreen) return;
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (dom.guideNote) dom.guideNote.textContent = '';
+    screenStack.pushModal('guide', { opener });
+  }
+
+  function closeGuideModal() {
+    return screenStack.popModal('guide');
+  }
+
+  function endNextHint(victory) {
+    const ready = affordableUnlocks();
+    if (victory) {
+      return ready.length
+        ? `下一步：道成已记入轮回录；回山门可在藏宝解锁研习 ${ready.length} 项新传承，或再入墨境换一脉。`
+        : '下一步：道成已记入轮回录；可再入墨境换一脉，或回山门查看本局复盘与新劫数。';
+    }
+    return ready.length
+      ? `下一步：道行已入账；回山门可在藏宝解锁研习 ${ready.length} 项新传承，或按 R 再入墨境。`
+      : '下一步：道行已入账；回山门可调整脉与传承，或按 R 再入墨境再战。';
+  }
+
   function endRun(victory) {
     if (game.state === 'over' || game.state === 'victory') return;
     closeRelicPopover();
+    hideTipBanner();
     clearCheckpoint();
     game.lockedBoonId = null;
     if (victory) game.chapterCleared = CHAPTERS.length;
@@ -5220,6 +5536,7 @@
     dom.endUnlock.textContent = nextUnlockHint();
     if (dom.endSeed) dom.endSeed.textContent = (game.runSeed || game.seedFixed) ? `${fmtSeed(game.runSeed)}${game.seedFixed ? ' · 指定' : ''}` : '—';
     if (dom.endSeedNote) dom.endSeedNote.textContent = '';
+    if (dom.endNext) dom.endNext.textContent = endNextHint(victory);
     screenStack.pushModal('end', { base: 'hud', clearExisting: true, opener: null });
     dom.end.querySelector('.end-report').scrollTop = 0;
     if (victory) AudioFX.level();
@@ -5940,6 +6257,7 @@
   function enterInterlude() {
     if (game.state !== 'playing') return;
     closeRelicPopover();
+    hideTipBanner();
     game.lockedBoonId = null;
     const p = game.player;
     game.pendingChapter = 0;
@@ -6285,6 +6603,7 @@
     startChapter(game.chapterIndex + 1);
     saveCheckpointAtChapterStart();
     addEffect('portal', { x: game.player.x, y: game.player.y + 8, color: CLASS_DATA[game.cls].color, r: 26, life: 0.8 });
+    maybeShowTip('interlude');
   }
 
   function relicCardHtml(r, index, fullRelics = false) {
@@ -7346,6 +7665,20 @@
       return;
     }
 
+    if (isSettingsOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeSettingsModal();
+      }
+      return;
+    }
+    if (isGuideOpen()) {
+      if (code === 'Escape') {
+        e.preventDefault();
+        closeGuideModal();
+      }
+      return;
+    }
     if (isUnlockOpen()) {
       if (code === 'Escape') {
         e.preventDefault();
@@ -7448,9 +7781,11 @@
     if (document.hidden) clearLockTapCandidates();
     if (document.hidden && game.state === 'playing') pauseGame();
     if (document.hidden && codexDirty) saveMeta();
+    if (document.hidden && tipsDirty) saveTips();
   });
   window.addEventListener('pagehide', () => {
     if (codexDirty) saveMeta();
+    if (tipsDirty) saveTips();
   });
   dom.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
 
@@ -8225,6 +8560,7 @@
       return;
     }
     closeRelicPopover();
+    hideTipBanner();
     game.state = 'levelup';
     clearLockTapCandidates();
     syncRespiteHud();
@@ -8266,6 +8602,7 @@
     screenStack.popModal('levelup');
     renderFusionOffer();
     showToast(`悟得 · ${u.name}${isCapstone ? '·圆满' : ''}`);
+    maybeShowTip('levelup');
     if (game.pendingInterludeLevel) gainXp(0, { interlude: true });
     updateHud();
   }
@@ -10253,8 +10590,16 @@
     game.visualTime += dt;
     if (game.shake > 0) {
       game.shake = Math.max(0, game.shake - dt * 18);
-      game.shakeX = rand(-game.shake, game.shake);
-      game.shakeY = rand(-game.shake, game.shake);
+      // 无论是否显示震动，都保留相同的两次 rand() 抽取以维持随机流不变。
+      const sx = rand(-game.shake, game.shake);
+      const sy = rand(-game.shake, game.shake);
+      if (shakeActive()) {
+        game.shakeX = sx;
+        game.shakeY = sy;
+      } else {
+        game.shakeX = 0;
+        game.shakeY = 0;
+      }
     } else {
       game.shakeX = 0;
       game.shakeY = 0;
@@ -10265,7 +10610,7 @@
     if (game.state !== 'playing') return;
     if (game.hitstop > 0) {
       game.hitstop = Math.max(0, game.hitstop - dt);
-      return;
+      if (hitstopActive()) return;
     }
 
     game.time += dt;
@@ -15353,13 +15698,12 @@
   }
 
   function drawParticles() {
-    for (const p of game.particles) {
+    const lite = qualityLite();
+    for (let i = 0; i < game.particles.length; i++) {
+      if (lite && (i & 1)) continue;
+      const p = game.particles[i];
       const a = clamp(p.life / p.maxLife, 0, 1);
-      if (p.glow) {
-        ctx.globalCompositeOperation = 'lighter';
-      } else {
-        ctx.globalCompositeOperation = 'source-over';
-      }
+      ctx.globalCompositeOperation = (p.glow && !lite) ? 'lighter' : 'source-over';
       ctx.globalAlpha = a;
       ctx.fillStyle = p.color;
       const s = Math.max(1, p.size * (0.5 + a * 0.5));
@@ -15375,9 +15719,11 @@
   }
 
   function drawEffects(telegraphOnly) {
+    const lite = qualityLite();
     for (const e of game.effects) {
       // 落点预警单独在粒子之后绘制，避免被任何特效遮挡。
       if (!!telegraphOnly !== (e.type === 'target')) continue;
+      if (lite && !telegraphOnly && (e.type === 'ring' || e.type === 'nova' || e.type === 'frostburst')) continue;
       const k = clamp(e.life / e.maxLife, 0, 1);
       if (e.type === 'ring') {
         const p = 1 - k;
@@ -15573,7 +15919,11 @@
   }
 
   function drawWeather() {
-    for (const w of game.weather) {
+    if (motionReduced()) return;
+    const lite = qualityLite();
+    for (let i = 0; i < game.weather.length; i++) {
+      if (lite && (i & 1)) continue;
+      const w = game.weather[i];
       ctx.fillStyle = w.color + (w.alpha * (0.7 + Math.sin(game.visualTime * 2 + w.phase) * 0.3)).toFixed(3) + ')';
       if (w.size > 1) {
         ctx.fillRect(Math.round(w.x), Math.round(w.y), 2, 1);
@@ -15611,6 +15961,7 @@
   }
 
   function drawDecals() {
+    if (qualityLite()) return;
     for (const d of game.decals) {
       const a = clamp(d.life / d.maxLife, 0, 1);
       ctx.globalAlpha = d.alpha * a;
@@ -15686,7 +16037,7 @@
   }
 
   function drawTitleScene() {
-    const t = game.visualTime;
+    const t = motionReduced() ? 0 : game.visualTime;
     const cx = 490;
     const cy = 171;
     // ritual circle
@@ -15817,7 +16168,7 @@
       ctx.restore();
     }
 
-    if (game.flash > 0) {
+    if (game.flash > 0 && flashActive()) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = Math.min(0.32, game.flash * 0.6);
@@ -15828,7 +16179,7 @@
 
     // subtle low-health rim
     if (game.player && game.player.hp > 0 && game.player.hp / game.player.maxHp < 0.28 && game.state === 'playing') {
-      const a = 0.08 + Math.sin(game.visualTime * 4) * 0.035;
+      const a = motionReduced() ? 0.08 : 0.08 + Math.sin(game.visualTime * 4) * 0.035;
       const grad = ctx.createRadialGradient(W / 2, H / 2, H * 0.3, W / 2, H / 2, H * 0.72);
       grad.addColorStop(0, 'rgba(140, 20, 14, 0)');
       grad.addColorStop(1, `rgba(140, 20, 14, ${a})`);
@@ -15848,6 +16199,50 @@
   if (dom.muteBtn) dom.muteBtn.addEventListener('click', () => toggleMute());
   if (dom.pauseMuteBtn) dom.pauseMuteBtn.addEventListener('click', () => toggleMute());
   if (dom.pauseDamageBtn) dom.pauseDamageBtn.addEventListener('click', () => toggleDamageNumbers());
+  if (dom.settingsDamageBtn) bindGuardedClick(dom.settingsDamageBtn, () => toggleDamageNumbers());
+  if (dom.openSettingsBtn) bindGuardedClick(dom.openSettingsBtn, openSettingsModal);
+  if (dom.pauseSettingsBtn) bindGuardedClick(dom.pauseSettingsBtn, openSettingsModal);
+  if (dom.settingsCloseBtn) bindGuardedClick(dom.settingsCloseBtn, closeSettingsModal);
+  if (dom.settingsScreen) {
+    dom.settingsScreen.addEventListener('click', (e) => {
+      if (e.target === dom.settingsScreen) closeSettingsModal();
+    });
+  }
+  if (dom.settingsQualityStandard) bindGuardedClick(dom.settingsQualityStandard, () => setDisplayPref('quality', 'standard'));
+  if (dom.settingsQualityLite) bindGuardedClick(dom.settingsQualityLite, () => setDisplayPref('quality', 'lite'));
+  if (dom.settingsMotionBtn) bindGuardedClick(dom.settingsMotionBtn, () => toggleDisplayPref('reduceMotion'));
+  if (dom.settingsShakeBtn) bindGuardedClick(dom.settingsShakeBtn, () => toggleDisplayPref('screenShake'));
+  if (dom.settingsFlashBtn) bindGuardedClick(dom.settingsFlashBtn, () => toggleDisplayPref('screenFlash'));
+  if (dom.settingsHitstopBtn) bindGuardedClick(dom.settingsHitstopBtn, () => toggleDisplayPref('hitstop'));
+  if (dom.settingsResetBtn) bindGuardedClick(dom.settingsResetBtn, () => resetDisplayPrefs());
+  if (dom.settingsMuteBtn) bindGuardedClick(dom.settingsMuteBtn, () => toggleMute());
+  if (dom.settingsVolume) {
+    const onSettingsVolume = (e) => {
+      AudioFX.setVolume(e.target.value);
+      syncAudioUI();
+    };
+    dom.settingsVolume.addEventListener('input', onSettingsVolume);
+    dom.settingsVolume.addEventListener('change', onSettingsVolume);
+  }
+  if (dom.openGuideBtn) bindGuardedClick(dom.openGuideBtn, openGuideModal);
+  if (dom.pauseGuideBtn) bindGuardedClick(dom.pauseGuideBtn, openGuideModal);
+  if (dom.guideCloseBtn) bindGuardedClick(dom.guideCloseBtn, closeGuideModal);
+  if (dom.guideScreen) {
+    dom.guideScreen.addEventListener('click', (e) => {
+      if (e.target === dom.guideScreen) closeGuideModal();
+    });
+  }
+  if (dom.guideResetTipsBtn) bindGuardedClick(dom.guideResetTipsBtn, () => {
+    resetTips();
+    if (dom.guideNote) dom.guideNote.textContent = '已重置新手提示，将在下一次情境出现。';
+  });
+  if (dom.guideSkipTipsBtn) bindGuardedClick(dom.guideSkipTipsBtn, () => {
+    tipsForce = false;
+    skipAllTips();
+    if (dom.guideNote) dom.guideNote.textContent = '已跳过全部新手提示，可随时在此重新开启。';
+  });
+  if (dom.tipOkBtn) bindGuardedClick(dom.tipOkBtn, dismissTip);
+  if (dom.tipSkipBtn) bindGuardedClick(dom.tipSkipBtn, () => { tipsForce = false; skipAllTips(); });
   if (dom.volumeSlider) {
     const onVolumeChange = (e) => {
       AudioFX.setVolume(e.target.value);
@@ -16099,6 +16494,12 @@
   renderMetaUI();
   syncAudioUI();
   syncUiPrefsUI();
+  applyDisplayPrefsDom();
+  if (systemReducedMq) {
+    const onSystemReducedChange = () => applyDisplayPrefsDom();
+    if (systemReducedMq.addEventListener) systemReducedMq.addEventListener('change', onSystemReducedChange);
+    else if (systemReducedMq.addListener) systemReducedMq.addListener(onSystemReducedChange);
+  }
   game.state = 'title';
   syncViewportMode();
   screenStack.setBase('title', { restoreFocus: false });
@@ -16657,6 +17058,22 @@
     recentHits() {
       return recentHits.map(hit => ({ ...hit, source: { ...hit.source } }));
     },
+    displayState() {
+      return {
+        prefs: { ...displayPrefs },
+        effective: effectiveMotion(),
+        systemReducedMotion: !!(systemReducedMq && systemReducedMq.matches)
+      };
+    },
+    tipsState() {
+      return {
+        seen: { ...tipsState.seen },
+        skipped: !!tipsState.skipped,
+        active: activeTipKey,
+        force: !!tipsForce,
+        veteran: isVeteranPlayer()
+      };
+    },
     saveState() {
       const cp = loadCheckpoint();
       return {
@@ -16792,6 +17209,21 @@
     telegraph: TELEGRAPH,
     uiPrefs: () => ({ ...uiPrefs }),
     toggleDamageNumbers,
+    displayPrefs: () => ({ ...displayPrefs }),
+    effectiveMotion,
+    setDisplayPref,
+    toggleDisplayPref,
+    resetDisplayPrefs,
+    openSettingsModal,
+    closeSettingsModal,
+    isSettingsOpen,
+    openGuideModal,
+    closeGuideModal,
+    isGuideOpen,
+    resetTips,
+    skipTips: skipAllTips,
+    skipAllTips,
+    tipsState: () => probe.tipsState(),
     trialState: () => probe.trialState(),
     selectSmartTarget,
     keys,

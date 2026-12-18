@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#070c0b">
   <title>墨境仙劫 | 像素古风肉鸽</title>
   <!-- 修改 style.css / game.js 后请同步递增 ?v= 版本号，否则浏览器可能沿用旧缓存，造成新旧资源混用。 -->
-  <link rel="stylesheet" href="style.css?v=20261218-10">
+  <link rel="stylesheet" href="style.css?v=20261218-11">
 </head>
 <body>
   <div class="page-glow"></div>
@@ -94,6 +94,13 @@
         <small></small>
         <b></b>
       </div>
+      <div id="tip-banner" class="tip-banner is-hidden" role="note" aria-label="新手提示">
+        <span id="tip-text" class="tip-text"></span>
+        <span class="tip-actions">
+          <button id="tip-ok-btn" class="tip-btn" type="button">知道了</button>
+          <button id="tip-skip-btn" class="tip-btn tip-skip" type="button">不再提示</button>
+        </span>
+      </div>
       <div id="joystick" class="joystick" aria-hidden="true">
         <div id="joystick-base" class="joystick-base">
           <div id="joystick-stick" class="joystick-stick"></div>
@@ -144,6 +151,10 @@
             <label class="seed-label" for="seed-input">命盘种子</label>
             <input id="seed-input" class="seed-input" type="text" inputmode="numeric" maxlength="10" autocomplete="off" spellcheck="false" placeholder="留空随机" aria-describedby="seed-msg">
             <span id="seed-msg" class="seed-msg" role="status" aria-live="polite"></span>
+          </div>
+          <div class="title-tools">
+            <button id="open-guide-btn" class="ghost-button tiny title-tool-btn" type="button">指南</button>
+            <button id="open-settings-btn" class="ghost-button tiny title-tool-btn" type="button">设置</button>
           </div>
         </div>
 
@@ -318,6 +329,122 @@
       </div>
     </section>
 
+    <!-- ================= 设置 ================= -->
+    <section id="settings-screen" class="overlay settings-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title" aria-describedby="settings-desc">
+      <div id="settings-modal" class="modal settings-modal">
+        <button id="settings-close-btn" class="modal-close" type="button" aria-label="关闭设置">×</button>
+        <div class="modal-head compact">
+          <small>调墨有度</small>
+          <h2 id="settings-title">设 置</h2>
+          <p id="settings-desc">画质与动效只改表现，不改战斗规则；选择会自动记住。</p>
+        </div>
+        <div class="settings-body" id="settings-body">
+          <section class="settings-section" aria-label="画质">
+            <h3 class="settings-heading">画质</h3>
+            <div class="settings-seg" role="group" aria-label="画质档位">
+              <button id="settings-quality-standard" class="settings-seg-btn is-active" type="button" aria-pressed="true">标准</button>
+              <button id="settings-quality-lite" class="settings-seg-btn" type="button" aria-pressed="false">简约</button>
+            </div>
+            <p id="settings-quality-note" class="settings-note">标准：完整水墨粒子、天气、光晕与动效。</p>
+          </section>
+          <section class="settings-section" aria-label="动态效果">
+            <h3 class="settings-heading">动态与反馈</h3>
+            <div class="settings-toggle-grid">
+              <button id="settings-motion-btn" class="ghost-button tiny settings-toggle" type="button" aria-pressed="false">减少动态效果：关</button>
+              <button id="settings-shake-btn" class="ghost-button tiny settings-toggle" type="button" aria-pressed="true">震屏：开</button>
+              <button id="settings-flash-btn" class="ghost-button tiny settings-toggle" type="button" aria-pressed="true">闪光：开</button>
+              <button id="settings-damage-btn" class="ghost-button tiny settings-toggle" type="button" aria-pressed="true">伤害数字：开</button>
+            </div>
+          </section>
+          <section class="settings-section" aria-label="声音">
+            <h3 class="settings-heading">声音</h3>
+            <div class="settings-audio-row">
+              <label class="settings-audio-label" for="settings-volume">主音量</label>
+              <input id="settings-volume" class="volume-slider" type="range" min="0" max="100" value="100" aria-label="主音量">
+              <b id="settings-volume-value" class="volume-value">100%</b>
+            </div>
+            <button id="settings-mute-btn" class="ghost-button tiny settings-mute-btn" type="button" aria-pressed="false">音效：开</button>
+          </section>
+          <details id="settings-advanced" class="settings-advanced">
+            <summary>高级选项</summary>
+            <div class="settings-toggle-grid settings-advanced-grid">
+              <button id="settings-hitstop-btn" class="ghost-button tiny settings-toggle" type="button" aria-pressed="true">命中顿帧：开</button>
+              <button id="settings-reset-btn" class="ghost-button tiny settings-toggle" type="button">恢复默认画面设置</button>
+            </div>
+            <p class="settings-note">命中顿帧只影响命中瞬间的更新冻结；关闭后伤害与判定不变。恢复默认不会改动音量。</p>
+          </details>
+        </div>
+        <div class="modal-hint"><span class="key-hint"><kbd>ESC</kbd> 或 </span>点击空白处关闭设置</div>
+      </div>
+    </section>
+
+    <!-- ================= 指南 ================= -->
+    <section id="guide-screen" class="overlay guide-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="guide-title">
+      <div id="guide-modal" class="modal guide-modal">
+        <button id="guide-close-btn" class="modal-close" type="button" aria-label="关闭指南">×</button>
+        <div class="modal-head compact">
+          <small>行墨有方</small>
+          <h2 id="guide-title">指 引</h2>
+          <p>操作、构筑、预警与记录，一页看全；可随时从山门或暂停页回看。</p>
+        </div>
+        <div id="guide-body" class="guide-body">
+          <section class="guide-section">
+            <h3>操作</h3>
+            <ul>
+              <li><b>移动</b>：<kbd>WASD</kbd>／方向键，或左侧虚拟摇杆；触屏短按目标可锁定/解锁。</li>
+              <li><b>出招</b>：靠近妖物会自动攻击，不必连点。</li>
+              <li><b>闪避</b>：<kbd>空格</kbd> 或右下「踏风」按钮，短暂无敌并拉开距离。</li>
+              <li><b>功法</b>：<kbd>Q</kbd> 或「功法」按钮，冷却完毕即可施放四脉主动功法。</li>
+              <li><b>暂停</b>：<kbd>ESC</kbd>；选牌用 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd>，<kbd>R</kbd> 重掷。</li>
+            </ul>
+          </section>
+          <section class="guide-section">
+            <h3>构筑</h3>
+            <ul>
+              <li>开局四脉：青莲剑宗、玄霜符门、神霄雷府、磐岳宗；各有自动出招与主动功法。</li>
+              <li>主修道途决定优先支脉，随机兼修可补另一方向；升级进入「悟道」，从三张机缘中择一。</li>
+              <li>机缘可叠层，圆满后解锁强化；卡角可锁定灵光，重掷会刷新候选。</li>
+              <li>劫余三选：取机缘、收遗物或调息；两脉相合可触发融合神通。</li>
+              <li>「道基」面板可随时回看当前攻伐、身法与异象数值。</li>
+            </ul>
+          </section>
+          <section class="guide-section">
+            <h3>预警</h3>
+            <ul>
+              <li><b>红色</b>：伤害落点与弹幕；先离开红色范围再考虑输出。</li>
+              <li><b>金色</b>：蓄力、精英词缀与首领招式，通常有更长的前摇与更大的范围。</li>
+              <li><b>紫色</b>：场域与持续区域，注意别被逼入角落。</li>
+              <li>落点预警永远画在最上层；先找安全缺口，再决定闪避方向。</li>
+            </ul>
+          </section>
+          <section class="guide-section">
+            <h3>记录与成长</h3>
+            <ul>
+              <li>结算发放道行；回山门在「藏宝阁」研习传承、解锁更高劫数。</li>
+              <li>山门「轮回录」可回看最近对局、统计、道藏、成就与存档备份。</li>
+              <li>每章劫余后自动留存续行点；结算、新局或清档会清除它。</li>
+              <li>命盘种子可在山门指定；默认留空随机，结算与暂停可回看。</li>
+            </ul>
+          </section>
+          <section class="guide-section">
+            <h3>设置</h3>
+            <ul>
+              <li>画质「简约」只减少粒子、天气、墨渍与光晕模糊，不改变敌人、伤害、掉落或操作时机。</li>
+              <li>「减少动态效果」会关闭震屏、闪光、命中顿帧与大部分界面动画；也可单独关闭震屏或闪光。</li>
+              <li>静音后所有预警与状态仍以图形、颜色与文字完整呈现。</li>
+              <li>音量、静音与画面选择会自动记住；音量与静音可在设置页、暂停页或 HUD 调整。</li>
+            </ul>
+          </section>
+        </div>
+        <div class="guide-actions">
+          <button id="guide-reset-tips-btn" class="ghost-button tiny" type="button">重看新手提示</button>
+          <button id="guide-skip-tips-btn" class="ghost-button tiny" type="button">跳过全部提示</button>
+        </div>
+        <p id="guide-note" class="guide-note" role="status" aria-live="polite"></p>
+        <div class="modal-hint"><span class="key-hint"><kbd>ESC</kbd> 或 </span>点击空白处返回</div>
+      </div>
+    </section>
+
     <!-- ================= 传家宝 ================= -->
     <section id="starter-screen" class="overlay starter-screen is-hidden" role="dialog" aria-modal="true" aria-labelledby="starter-title">
       <div class="modal starter-modal">
@@ -394,6 +521,10 @@
               <button id="restart-pause-btn" class="ghost-button" type="button">重开此局</button>
               <button id="home-pause-btn" class="ghost-button" type="button">重返山门</button>
             </div>
+            <div class="pause-utility-row">
+              <button id="pause-guide-btn" class="ghost-button tiny" type="button">指南</button>
+              <button id="pause-settings-btn" class="ghost-button tiny" type="button">设置</button>
+            </div>
             <div class="pause-audio" aria-label="音频设置">
               <div class="pause-volume-row">
                 <label class="pause-volume-label" for="volume-slider">主音量</label>
@@ -442,6 +573,7 @@
             <button id="end-seed-copy" class="ghost-button tiny end-seed-copy" type="button">复制种子</button>
             <em id="end-seed-note" role="status" aria-live="polite"></em>
           </div>
+          <p id="end-next" class="end-next" role="note"></p>
         </section>
         <aside class="daoji end-daoji is-hidden" id="daoji-end" tabindex="0" aria-label="本局道基"></aside>
         <div class="end-daoji-toggle">
@@ -476,6 +608,6 @@
 
   <p class="page-foot">WASD 移动 · 自动出招 · 空格闪避 · Q 功法 · ESC 暂停</p>
 
-  <script src="game.js?v=20261218-10"></script>
+  <script src="game.js?v=20261218-11"></script>
 </body>
 </html>
