@@ -12,6 +12,7 @@
   const ARENA = { l: 30, r: 610, t: 88, b: 306 };
   const SAVE_KEY = 'ink-rogue-save-v1';
   const AUDIO_PREF_KEY = 'ink_rogue_audio_v1';
+  const UI_PREF_KEY = 'ink-rogue-ui-v1';
   const AUDIO_BASE_GAIN = 0.22;
   const CHAPTERS = [
     {
@@ -28,6 +29,7 @@
       bossHp: 3670, bossHpPerLevel: 58, bossDamage: 22,
       hpScale: 1, dmgScale: 1, xpScale: 1.55,
       eliteTideAt: 88,
+      trial: { tideName: '墨潮', eliteType: 'swift', tidePool: ['inkling','inkling','swift','inkling'], respite: 5.0, eliteAffix: { regular: 0, tideLead: 0 }, affixOrder: ['swift','blast'] },
       pool: [
         { type: 'inkling', w: 55, from: 0 },
         { type: 'swift', w: 24, from: 24 },
@@ -49,6 +51,7 @@
       bossHp: 3950, bossHpPerLevel: 72, bossDamage: 26,
       hpScale: 1, dmgScale: 1.12, xpScale: 0.44,
       eliteTideAt: 100,
+      trial: { tideName: '经潮', eliteType: 'scroll', tidePool: ['monk','paper','scroll','monk'], respite: 4.0, eliteAffix: { regular: 1, tideLead: 1 }, affixOrder: ['swift','blast'] },
       pool: [
         { type: 'monk', w: 50, from: 0 },
         { type: 'paper', w: 16, from: 15 },
@@ -71,6 +74,7 @@
       bossHp: 8750, bossHpPerLevel: 84, bossDamage: 28,
       hpScale: 1.17, dmgScale: 1.25, xpScale: 0.34,
       eliteTideAt: 110,
+      trial: { tideName: '剑潮', eliteType: 'swordPuppet', tidePool: ['swordSpirit','swordPuppet','forgeSlave','swordSpirit'], respite: 4.6, eliteAffix: { regular: 1, tideLead: 1 }, affixOrder: ['blast','swift'] },
       pool: [
         { type: 'swordSpirit', w: 34, from: 0 },
         { type: 'swordPuppet', w: 26, from: 15 },
@@ -93,6 +97,7 @@
       bossHp: 17600, bossHpPerLevel: 96, bossDamage: 31,
       hpScale: 1.38, dmgScale: 1.4, xpScale: 0.36,
       eliteTideAt: 120,
+      trial: { tideName: '丹潮', eliteType: 'redMist', tidePool: ['fireLizard','danPuppet','redMist','fireLizard'], respite: 4.0, eliteAffix: { regular: 1, tideLead: 2 }, affixOrder: ['swift','blast'] },
       pool: [
         { type: 'danPuppet', w: 34, from: 0 },
         { type: 'fireLizard', w: 26, from: 15 },
@@ -115,6 +120,7 @@
       bossHp: 29350, bossHpPerLevel: 108, bossDamage: 34,
       hpScale: 1.62, dmgScale: 1.58, xpScale: 0.32,
       eliteTideAt: 130,
+      trial: { tideName: '冥潮', eliteType: 'courier', tidePool: ['drowned','lantern','paper','courier'], respite: 3.4, eliteAffix: { regular: 1, tideLead: 2 }, affixOrder: ['blast','swift'] },
       pool: [
         { type: 'lantern', w: 36, from: 0 },
         { type: 'swift', w: 12, from: 15 },
@@ -124,6 +130,7 @@
       ]
     }
   ];
+  for (const ch of CHAPTERS) deepFreeze(ch.trial);
   const CN_NUM = ['零', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -226,6 +233,12 @@
     bossFill: $('boss-fill'),
     bossPct: $('boss-pct'),
     bossName: $('boss-name'),
+    bossPoiseTrack: $('boss-poise-track'),
+    bossPoiseFill: $('boss-poise-fill'),
+    bossRageBadge: $('boss-rage-badge'),
+    respiteChip: $('respite-chip'),
+    respiteText: $('respite-text'),
+    pauseDamageBtn: $('pause-damage-numbers-btn'),
     toast: $('toast'),
     banner: $('banner'),
     upgradeGrid: $('upgrade-grid'),
@@ -414,6 +427,61 @@
     return o;
   }
   deepFreeze(BALANCE);
+
+  // 第四阶段「五章试炼」：分脉智能索敌、受控召唤与首领战机制参数集中登记。
+  const TARGETING = {
+    range: 380,
+    bossFocusRange: 205,
+    swordExecuteRatio: 0.35,
+    thunderSplashRadius: 30,
+    bodySplashRadius: BALANCE.body.splashRadius,
+    lockRange: 420,
+    tapMaxMs: 240,
+    tapMoveSlop: 8,
+    tapHitPad: 14,
+    tapMinHitRadius: 18
+  };
+  const ENEMY_ROLES = {
+    support: ['lantern', 'alchemyBoy'],
+    ranged: ['paper', 'scroll', 'redMist'],
+    charger: ['courier', 'swordSpirit', 'tombGuard']
+  };
+  const ROLE_RANK = { support: 0, ranged: 1, charger: 2, other: 3 };
+  const AFFIXES = [
+    {
+      id: 'swift', name: '疾行印', glyph: '疾', color: '#f1d59b', speedMult: 1.3,
+      description: '精英移动速度提升 30%，周身拖曳金色残影。'
+    },
+    {
+      id: 'blast', name: '爆裂印', glyph: '爆', color: '#f1d59b', damageColor: '#d45c43',
+      firstMin: 2.8, firstMax: 4.4, cycle: 4.8, charge: 1.1,
+      radius: 44, delay: 0.25, damageMult: 0.85,
+      description: '精英短暂蓄力后原地留下延迟爆裂红圈，范围 44，伤害为精英攻击的 85%。'
+    }
+  ];
+  const AFFIX_BY_ID = Object.fromEntries(AFFIXES.map((a) => [a.id, a]));
+  const AFFIX_FONT = '700 9px "Noto Serif SC", "Songti SC", "SimSun", serif';
+  const BOSS_COMBAT = {
+    poiseMax: 100,
+    minionCap: 4,
+    minionKillPoise: 20,
+    controlStunRate: 18,
+    controlSlowRate: 6,
+    staggerDuration: 1.6,
+    staggerDamageMult: 1.15,
+    softRageBaseAt: 80,
+    softRageWarnLead: 8,
+    softRageStep: 25,
+    softRageMax: 2,
+    softRageCooldownPerStack: 0.1,
+    softRageCooldownFloor: 0.8
+  };
+  deepFreeze(TARGETING);
+  deepFreeze(ENEMY_ROLES);
+  deepFreeze(ROLE_RANK);
+  deepFreeze(AFFIXES);
+  deepFreeze(AFFIX_BY_ID);
+  deepFreeze(BOSS_COMBAT);
 
   const CLASS_DATA = {
     sword: {
@@ -2346,10 +2414,23 @@
   const STARTER_RELICS = ['turtleArmor', 'snowBoots', 'soulBanner'];
 
   const DIFFICULTIES = {
-    tier1: { id: 'tier1', name: '一劫', hp: 1, dmg: 0.85, dao: 1, desc: '标准墨境 · 伤害 -15%' },
-    tier2: { id: 'tier2', name: '二劫', hp: 1.2, dmg: 1.2, dao: 1.5, desc: '妖物气血与伤害 +20%' },
-    tier3: { id: 'tier3', name: '三劫', hp: 1.45, dmg: 1.45, dao: 2.2, desc: '妖物气血与伤害 +45%' }
+    tier1: {
+      id: 'tier1', name: '一劫', hp: 1, dmg: 0.85, dao: 1,
+      mechanics: { affixBonus: 0, respiteMult: 1, poiseRateMult: 1, softRageAtMult: 1 },
+      desc: '标准墨境 · 伤害 -15% · 试炼机制按基准值'
+    },
+    tier2: {
+      id: 'tier2', name: '二劫', hp: 1.2, dmg: 1.2, dao: 1.5,
+      mechanics: { affixBonus: 1, respiteMult: 0.75, poiseRateMult: 0.9, softRageAtMult: 0.9 },
+      desc: '妖物气血与伤害 +20% · 道行 ×1.5 · 精英词缀 +1 · 清场喘息 ×0.75 · 破势积累 ×0.9 · 战意更早降临'
+    },
+    tier3: {
+      id: 'tier3', name: '三劫', hp: 1.45, dmg: 1.45, dao: 2.2,
+      mechanics: { affixBonus: 2, respiteMult: 0.5, poiseRateMult: 0.75, softRageAtMult: 0.8 },
+      desc: '妖物气血与伤害 +45% · 道行 ×2.2 · 精英词缀 +2 · 清场喘息 ×0.5 · 破势积累 ×0.75 · 战意大幅提前'
+    }
   };
+  for (const d of Object.values(DIFFICULTIES)) deepFreeze(d.mechanics);
   const UNLOCKS = {
     starter: {
       id: 'starter',
@@ -2367,7 +2448,7 @@
       cost: 45,
       prereq: '需先通关一劫（五章道成）',
       desc: '解锁二劫难度，需先通关一次。',
-      detail: '妖物气血与伤害 +20%，结算道行收益提升至 1.5 倍。'
+      detail: '妖物气血与伤害 +20%，结算道行收益提升至 1.5 倍；精英潮词缀 +1，清场窗口 ×0.75，破势积累 ×0.9，首领战意更早降临。'
     },
     tier3: {
       id: 'tier3',
@@ -2376,7 +2457,7 @@
       cost: 90,
       prereq: '需先通关二劫（五章道成）',
       desc: '解锁三劫难度，需先通关二劫。',
-      detail: '妖物气血与伤害 +45%，结算道行收益提升至 2.2 倍。'
+      detail: '妖物气血与伤害 +45%，结算道行收益提升至 2.2 倍；精英潮词缀 +2，清场窗口 ×0.5，破势积累 ×0.75，首领战意大幅提前。'
     }
   };
 
@@ -2424,6 +2505,13 @@
     return DIFFICULTIES[id] || DIFFICULTIES.tier1;
   }
 
+  function mechanicsFor(diff) {
+    const d = diff || currentDifficulty();
+    const m = d && d.mechanics;
+    if (m && Number.isFinite(m.affixBonus) && Number.isFinite(m.respiteMult) && Number.isFinite(m.poiseRateMult) && Number.isFinite(m.softRageAtMult)) return m;
+    return DIFFICULTIES.tier1.mechanics;
+  }
+
   function relicById(id) {
     return RELICS.find((r) => r.id === id) || null;
   }
@@ -2460,6 +2548,12 @@
     boss: null,
     bossSpawned: false,
     bossDefeated: false,
+    respiteT: 0,
+    respiteTotal: 0,
+    tideActive: false,
+    tideLead: null,
+    tideLeadType: null,
+    lockedTarget: null,
     pendingWin: 0,
     spawnTimer: 1.2,
     nextElite: 48,
@@ -2524,7 +2618,13 @@
       bossActive: null,
       bossName: null,
       bossWidth: null,
-      bossPct: null
+      bossPct: null,
+      bossPoiseWidth: null,
+      bossPoiseNow: null,
+      bossPoiseStagger: null,
+      bossRageLevel: null,
+      respiteVisible: null,
+      respiteText: null
     };
   }
 
@@ -2546,6 +2646,7 @@
       dom.bossName.textContent = name;
       hudCache.bossName = name;
     }
+    if (active === false && dom.bossWrap) dom.bossWrap.classList.remove('is-staggered');
   }
 
   /* ============================================================
@@ -2737,6 +2838,109 @@
       if (AudioFX.ctx && AudioFX.ctx.state === 'suspended') AudioFX.ctx.resume();
       AudioFX.tone(660, 0.08, 'sine', 0.025);
     }
+  }
+
+  /* ============================================================
+     UI 偏好（独立于存档 / 路径 / 音量）
+     ============================================================ */
+  function loadUiPrefs() {
+    const fallback = { damageNumbers: true };
+    try {
+      const raw = localStorage.getItem(UI_PREF_KEY);
+      if (!raw) return fallback;
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && typeof parsed.damageNumbers === 'boolean') {
+        return { damageNumbers: parsed.damageNumbers };
+      }
+    } catch (err) { /* 损坏或不可用时回退默认值 */ }
+    return fallback;
+  }
+  let uiPrefs = loadUiPrefs();
+  const lockTapCandidates = new Map();
+
+  function saveUiPrefs() {
+    try {
+      localStorage.setItem(UI_PREF_KEY, JSON.stringify({ damageNumbers: uiPrefs.damageNumbers !== false }));
+    } catch (err) { /* ignore */ }
+  }
+
+  function damageNumbersOn() {
+    return uiPrefs.damageNumbers !== false;
+  }
+
+  function syncUiPrefsUI() {
+    if (!dom.pauseDamageBtn) return;
+    const on = damageNumbersOn();
+    dom.pauseDamageBtn.textContent = on ? '伤害数字：开' : '伤害数字：关';
+    dom.pauseDamageBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    dom.pauseDamageBtn.classList.toggle('is-off', !on);
+  }
+
+  function toggleDamageNumbers(force) {
+    const next = typeof force === 'boolean' ? force : !damageNumbersOn();
+    uiPrefs.damageNumbers = next;
+    saveUiPrefs();
+    syncUiPrefsUI();
+    return next;
+  }
+
+  function clearLockTapCandidates() {
+    if (lockTapCandidates.size) lockTapCandidates.clear();
+  }
+
+  function chapterTrial() {
+    const ch = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
+    return ch.trial;
+  }
+
+  function respiteDuration() {
+    const trial = chapterTrial();
+    const mech = mechanicsFor(currentDifficulty());
+    return Math.max(0.1, trial.respite * (Number.isFinite(mech.respiteMult) ? mech.respiteMult : 1));
+  }
+
+  function syncRespiteHud() {
+    if (!dom.respiteChip || !dom.respiteText || !hudCache) return;
+    const visible = game.state === 'playing' && !!game.player && game.respiteT > 0 && !game.bossSpawned && !game.boss;
+    const text = visible ? `${Math.max(0, game.respiteT).toFixed(1)}s` : '';
+    if (visible !== hudCache.respiteVisible) {
+      dom.respiteChip.classList.toggle('is-hidden', !visible);
+      dom.respiteChip.setAttribute('aria-hidden', visible ? 'false' : 'true');
+      hudCache.respiteVisible = visible;
+      if (!visible) hudCache.respiteText = null;
+    }
+    if (visible && text !== hudCache.respiteText) {
+      dom.respiteText.textContent = text;
+      dom.respiteChip.setAttribute('aria-label', `清场窗口喘息 ${text}`);
+      hudCache.respiteText = text;
+    }
+  }
+
+  function startRespite() {
+    const trial = chapterTrial();
+    const duration = respiteDuration();
+    game.respiteT = duration;
+    game.respiteTotal = duration;
+    showBanner('清场窗口', `${trial.tideName} · 喘息 ${duration.toFixed(1)} 秒`);
+    showToast(`清场窗口开启 · 喘息 ${duration.toFixed(1)}s`);
+    if (game.player) addEffect('ring', { x: game.player.x, y: game.player.y, r0: 10, r1: 62, color: '#f1d59b', life: 0.5, width: 1.6 });
+    game.flash = Math.max(game.flash, 0.1);
+    game.flashColor = '#f1d59b';
+    syncRespiteHud();
+  }
+
+  function resetTrialState() {
+    game.respiteT = 0;
+    game.respiteTotal = 0;
+    game.tideActive = false;
+    game.tideLead = null;
+    game.tideLeadType = null;
+    syncRespiteHud();
+  }
+
+  function resetLockState() {
+    game.lockedTarget = null;
+    clearLockTapCandidates();
   }
 
   /* ============================================================
@@ -3626,6 +3830,8 @@
     game.choices = [];
     game.lockedBoonId = null;
     game.previewingBoon = false;
+    resetTrialState();
+    resetLockState();
   }
 
   /* ============================================================
@@ -4152,6 +4358,8 @@
     game.interludeStep = 'root';
     game.envTimer = idx === 0 ? BALANCE.environment.firstAt : BALANCE.environment.firstOtherAt;
     game.envCount = 0;
+    resetTrialState();
+    resetLockState();
     const p = game.player;
     if (p) {
       p.invuln = Math.max(p.invuln, 1.2);
@@ -4217,6 +4425,8 @@
     game.runSetup = null;
     game.runDifficulty = null;
     game.state = 'title';
+    resetTrialState();
+    resetLockState();
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     resetHudCache();
     syncBossHud({ active: false });
@@ -4231,7 +4441,9 @@
     if (game.state !== 'playing') return;
     closeRelicPopover();
     game.state = 'paused';
+    clearLockTapCandidates();
     syncAudioUI();
+    syncRespiteHud();
     renderDaojiPanel(dom.daojiPause, game.player);
     screenStack.pushModal('pause', { base: 'hud' });
   }
@@ -4240,6 +4452,7 @@
     if (game.state !== 'paused') return;
     game.state = 'playing';
     screenStack.popModal('pause');
+    syncRespiteHud();
     if (dom.daojiPause) dom.daojiPause.innerHTML = '';
     if (game.player) game.player.invuln = Math.max(game.player.invuln, 0.8);
   }
@@ -4318,6 +4531,8 @@
     else game.chapterCleared = Math.max(game.chapterCleared, game.chapterIndex);
     const daoGain = awardDao(victory);
     game.state = victory ? 'victory' : 'over';
+    resetTrialState();
+    resetLockState();
     clearEndDaoji();
     if (dom.endDaojiBtn) dom.endDaojiBtn.classList.toggle('is-hidden', !game.player);
     dom.end.classList.remove('victory');
@@ -4611,7 +4826,9 @@
     if (!isPlaying) {
       resetJoystick();
       closeRelicPopover();
+      clearLockTapCandidates();
     }
+    syncRespiteHud();
   }
 
   let confirmState = null;
@@ -4671,6 +4888,8 @@
       }
     }
     savePathPref();
+    resetTrialState();
+    resetLockState();
     renderMetaUI();
     setMetaMsg('存档已清除');
   }
@@ -4697,6 +4916,8 @@
     game.pendingChapter = 0;
     game.pendingWin = 0;
     game.state = 'interlude';
+    resetTrialState();
+    resetLockState();
     game.interludeStep = 'root';
     // null 表示本次劫余尚未抽取；空数组也是需要保留的抽取结果。
     game.interludeRelics = null;
@@ -6180,9 +6401,11 @@
   window.addEventListener('blur', () => {
     keys.clear();
     resetJoystick();
+    clearLockTapCandidates();
     if (game.state === 'playing') pauseGame();
   });
   document.addEventListener('visibilitychange', () => {
+    if (document.hidden) clearLockTapCandidates();
     if (document.hidden && game.state === 'playing') pauseGame();
   });
   dom.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -6219,6 +6442,7 @@
   }
 
   function updateHud() {
+    syncRespiteHud();
     const p = game.player;
     if (!p) return;
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
@@ -6298,6 +6522,7 @@
     updateSkillChipHud(dom.dashChip, dom.dashCdFill, dom.dashCdText, p.dashCd, p.dashCdMax, true);
 
     const wasBossHidden = dom.bossWrap.classList.contains('is-hidden');
+    const wasBossActive = !!hudCache.bossActive;
     const bossActive = !!(game.boss && !game.boss.dead);
     syncBossHud({
       active: bossActive,
@@ -6315,6 +6540,44 @@
         dom.bossPct.textContent = bossPctStr;
         hudCache.bossPct = bossPctStr;
       }
+      if (dom.bossPoiseTrack && dom.bossPoiseFill && dom.bossRageBadge) {
+        const boss = game.boss;
+        const poiseMax = Math.max(1, boss.poiseMax || BOSS_COMBAT.poiseMax);
+        const poisePct = clamp((boss.poise || 0) / poiseMax, 0, 1) * 100;
+        const poiseWidth = +poisePct.toFixed(2) + '%';
+        if (poiseWidth !== hudCache.bossPoiseWidth) {
+          dom.bossPoiseFill.style.width = poiseWidth;
+          hudCache.bossPoiseWidth = poiseWidth;
+        }
+        const poiseNow = Math.round(poisePct);
+        const staggering = (boss.staggerT || 0) > 0;
+        if (poiseNow !== hudCache.bossPoiseNow || staggering !== hudCache.bossPoiseStagger) {
+          dom.bossPoiseTrack.setAttribute('aria-valuenow', String(poiseNow));
+          dom.bossPoiseTrack.setAttribute('aria-valuetext', `破势 ${poiseNow}%${staggering ? '，踉跄中' : ''}`);
+          dom.bossWrap.classList.toggle('is-staggered', staggering);
+          hudCache.bossPoiseNow = poiseNow;
+          hudCache.bossPoiseStagger = staggering;
+        }
+        const rageLevel = boss.softRage || 0;
+        if (rageLevel !== hudCache.bossRageLevel) {
+          dom.bossRageBadge.classList.toggle('is-hidden', rageLevel < 1);
+          dom.bossRageBadge.textContent = rageLevel >= 2 ? '战意 Ⅱ' : '战意 Ⅰ';
+          dom.bossRageBadge.setAttribute('aria-label', `首领战意 ${rageLevel} 层`);
+          hudCache.bossRageLevel = rageLevel;
+        }
+      }
+    } else if (wasBossActive || hudCache.bossPoiseWidth != null || hudCache.bossPoiseNow != null || hudCache.bossRageLevel != null) {
+      dom.bossWrap.classList.remove('is-staggered');
+      if (dom.bossPoiseFill) dom.bossPoiseFill.style.width = '0%';
+      if (dom.bossPoiseTrack) {
+        dom.bossPoiseTrack.setAttribute('aria-valuenow', '0');
+        dom.bossPoiseTrack.setAttribute('aria-valuetext', '破势 0%');
+      }
+      if (dom.bossRageBadge) dom.bossRageBadge.classList.add('is-hidden');
+      hudCache.bossPoiseWidth = null;
+      hudCache.bossPoiseNow = null;
+      hudCache.bossPoiseStagger = null;
+      hudCache.bossRageLevel = null;
     }
     if (activeRelicId && wasBossHidden !== dom.bossWrap.classList.contains('is-hidden') && dom.relicBar) {
       const anchor = dom.relicBar.querySelector(`.relic-slot.filled[data-relic-id="${activeRelicId}"]`);
@@ -6918,6 +7181,8 @@
     }
     closeRelicPopover();
     game.state = 'levelup';
+    clearLockTapCandidates();
+    syncRespiteHud();
     dom.luLevel.textContent = cnNum(game.level);
     setModalTab(dom.levelupBody, dom.levelupTabs, 'cards');
     renderUpgradeChoices();
@@ -7007,6 +7272,196 @@
       if (!e.dead && dist2(x, y, e.x, e.y) <= r2) list.push(e);
     }
     return list.length ? pick(list) : null;
+  }
+
+  function enemyRoleOf(e) {
+    if (!e) return 'other';
+    const t = e.type;
+    if (ENEMY_ROLES.support.includes(t)) return 'support';
+    if (ENEMY_ROLES.ranged.includes(t)) return 'ranged';
+    if (ENEMY_ROLES.charger.includes(t)) return 'charger';
+    return 'other';
+  }
+
+  function lockTargetValid(e, p = game.player) {
+    if (!e || e.dead || e.mirror || !p) return false;
+    if (!game.enemies.includes(e)) return false;
+    return dist2(p.x, p.y, e.x, e.y) <= TARGETING.lockRange * TARGETING.lockRange;
+  }
+
+  function validateTargetLock() {
+    if (game.lockedTarget && !lockTargetValid(game.lockedTarget, game.player)) game.lockedTarget = null;
+  }
+
+  // 纯函数：按职业分脉选择自动普攻目标；不改状态、不消耗随机数。
+  function selectSmartTarget(p = game.player) {
+    if (!p) return null;
+    const r2 = TARGETING.range * TARGETING.range;
+    let best = null;
+    let bestD = Infinity;
+    let bestCount = -1;
+    if (p.cls === 'sword') {
+      let exec = null;
+      let execD = Infinity;
+      let near = null;
+      let nearD = Infinity;
+      for (const e of game.enemies) {
+        if (e.dead) continue;
+        const d = dist2(p.x, p.y, e.x, e.y);
+        if (d > r2) continue;
+        if (d < nearD) { nearD = d; near = e; }
+        if (e.maxHp > 0 && e.hp / e.maxHp <= TARGETING.swordExecuteRatio && d < execD) {
+          execD = d;
+          exec = e;
+        }
+      }
+      return exec || near;
+    }
+    if (p.cls === 'talisman') {
+      let bestRank = Infinity;
+      for (const e of game.enemies) {
+        if (e.dead) continue;
+        const d = dist2(p.x, p.y, e.x, e.y);
+        if (d > r2) continue;
+        const rank = ROLE_RANK[enemyRoleOf(e)];
+        if (rank < bestRank || (rank === bestRank && d < bestD)) {
+          bestRank = rank;
+          bestD = d;
+          best = e;
+        }
+      }
+      return best;
+    }
+    if (p.cls === 'thunder') {
+      const sr2 = TARGETING.thunderSplashRadius * TARGETING.thunderSplashRadius;
+      for (const c of game.enemies) {
+        if (c.dead) continue;
+        const dc = dist2(p.x, p.y, c.x, c.y);
+        if (dc > r2) continue;
+        let count = 0;
+        for (const o of game.enemies) {
+          if (o.dead || o === c) continue;
+          if (dist2(o.x, o.y, c.x, c.y) < sr2) count++;
+        }
+        if (count > bestCount || (count === bestCount && dc < bestD)) {
+          bestCount = count;
+          bestD = dc;
+          best = c;
+        }
+      }
+      return best;
+    }
+    const mr2 = BALANCE.body.meleeRange * BALANCE.body.meleeRange;
+    const splashR = TARGETING.bodySplashRadius * (p.areaMult || 1);
+    for (const c of game.enemies) {
+      if (c.dead) continue;
+      const dc = dist2(p.x, p.y, c.x, c.y);
+      if (dc > mr2) continue;
+      let count = 0;
+      for (const o of game.enemies) {
+        if (o.dead || o === c) continue;
+        const lim = splashR + o.r;
+        if (lim > 0 && dist2(o.x, o.y, c.x, c.y) <= lim * lim) count++;
+      }
+      if (count > bestCount || (count === bestCount && dc < bestD)) {
+        bestCount = count;
+        bestD = dc;
+        best = c;
+      }
+    }
+    return best;
+  }
+
+  function clientToWorldPoint(clientX, clientY) {
+    if (!dom.canvas || typeof dom.canvas.getBoundingClientRect !== 'function') return null;
+    const rect = dom.canvas.getBoundingClientRect();
+    if (!rect || rect.width <= 0 || rect.height <= 0) return null;
+    if (clientX < rect.left || clientX > rect.right || clientY < rect.top || clientY > rect.bottom) return null;
+    return {
+      x: ((clientX - rect.left) / rect.width) * W,
+      y: ((clientY - rect.top) / rect.height) * H
+    };
+  }
+
+  function enemyLockLabel(e) {
+    if (!e) return '';
+    return e.elite ? `精英 · ${e.name}` : e.name;
+  }
+
+  function applyLockTapAt(clientX, clientY) {
+    if (game.state !== 'playing' || !game.player || isConfirmOpen()) return false;
+    const pt = clientToWorldPoint(clientX, clientY);
+    if (!pt) return false;
+    let hit = null;
+    let bestD = Infinity;
+    for (const e of game.enemies) {
+      if (e.dead || e.mirror) continue;
+      const radius = Math.max(TARGETING.tapMinHitRadius, e.r + TARGETING.tapHitPad);
+      const d = dist(pt.x, pt.y, e.x, e.y);
+      if (d <= radius && d < bestD) {
+        bestD = d;
+        hit = e;
+      }
+    }
+    const current = game.lockedTarget && lockTargetValid(game.lockedTarget, game.player) ? game.lockedTarget : null;
+    if (hit) {
+      if (hit === current) {
+        game.lockedTarget = null;
+        showToast('目标锁定 · 解除');
+      } else {
+        game.lockedTarget = hit;
+        showToast(`目标锁定 · ${enemyLockLabel(hit)}`);
+      }
+      return true;
+    }
+    if (current || game.lockedTarget) {
+      game.lockedTarget = null;
+      showToast('目标锁定 · 解除');
+      return true;
+    }
+    return false;
+  }
+
+  function lockTapBlockedTarget(target) {
+    if (typeof Element !== 'undefined' && target instanceof Element) {
+      if (isInteractiveHudTarget(target)) return true;
+      if (target.closest('button, a, input, select, textarea, .overlay, .relic-popover')) return true;
+    }
+    return false;
+  }
+
+  function handleLockTapDown(e) {
+    if (game.state !== 'playing' || !game.player || isConfirmOpen()) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const id = e.pointerId == null ? 0 : e.pointerId;
+    // 摇杆优先：HUD 的 pointerdown 先于 window 触发；同一指针已接管摇杆时不进入锁定候选。
+    if (joystick.active && joystick.pointerId === id) return;
+    if (lockTapBlockedTarget(e.target)) return;
+    lockTapCandidates.set(id, { x: e.clientX, y: e.clientY, t: performance.now() });
+  }
+
+  function handleLockTapMove(e) {
+    const id = e.pointerId == null ? 0 : e.pointerId;
+    const c = lockTapCandidates.get(id);
+    if (!c) return;
+    if (Math.hypot(e.clientX - c.x, e.clientY - c.y) > TARGETING.tapMoveSlop) lockTapCandidates.delete(id);
+  }
+
+  function handleLockTapUp(e) {
+    const id = e.pointerId == null ? 0 : e.pointerId;
+    const c = lockTapCandidates.get(id);
+    if (!c) return;
+    lockTapCandidates.delete(id);
+    if (performance.now() - c.t > TARGETING.tapMaxMs) return;
+    if (Math.hypot(e.clientX - c.x, e.clientY - c.y) > TARGETING.tapMoveSlop) return;
+    if (game.state !== 'playing' || !game.player || isConfirmOpen()) return;
+    if (lockTapBlockedTarget(e.target)) return;
+    applyLockTapAt(e.clientX, e.clientY);
+  }
+
+  function handleLockTapCancel(e) {
+    const id = e.pointerId == null ? 0 : e.pointerId;
+    lockTapCandidates.delete(id);
   }
 
   function rollDamage(mult = 1) {
@@ -7214,6 +7669,7 @@
     // 崩拳 · 破防：体修拳掌（显式标记 bodyPunch）无视妖物护盾与减伤；功法与震波不穿透。
     const bodyPierce = !!p.capBodyPierce && p.cls === 'body' && damageType === 'body' && !!opts.bodyPunch;
     if (e.dmgReduction && !bodyPierce) dmg *= 1 - e.dmgReduction;
+    if (e.boss && (e.staggerT || 0) > 0) dmg *= BOSS_COMBAT.staggerDamageMult;
     if (e.shield > 0 && !bodyPierce) {
       dmg *= 1 - (e.shieldReduction || 0);
       const absorbed = Math.min(e.shield, dmg);
@@ -7256,7 +7712,9 @@
     if (!opts.dot) {
       const color = opts.color || CLASS_DATA[p.cls].light;
       if (shown > 0 && (opts.crit || e.boss || Math.random() < 0.4)) {
-        addText(e.x + rand(-3, 3), e.y - e.r - 3 - rand(0, 5), String(Math.round(Math.max(shown, dmg))), opts.crit ? '#ffd48b' : color, opts.crit ? 9 : 7, 0.55, -24);
+        const tx = e.x + rand(-3, 3);
+        const ty = e.y - e.r - 3 - rand(0, 5);
+        if (damageNumbersOn()) addText(tx, ty, String(Math.round(Math.max(shown, dmg))), opts.crit ? '#ffd48b' : color, opts.crit ? 9 : 7, 0.55, -24);
       }
       if (!opts.silentParticles) spawnParticles(e.x, e.y, color, opts.crit ? 8 : 4, opts.crit ? 70 : 45, 2, 0.38, { drag: 2.8 });
       if (opts.crit) {
@@ -7443,7 +7901,8 @@
     if (!e || e.dead) return;
     if (e.mirror) { shatterMirror(e); return; }
     if (e.boss && e.invulnT > 0) return;
-    e.hp -= amount;
+    const dmg = e.boss && (e.staggerT || 0) > 0 ? amount * BOSS_COMBAT.staggerDamageMult : amount;
+    e.hp -= dmg;
     e.hitFlash = Math.max(e.hitFlash, 0.03);
     if (e.hp <= 0) killEnemy(e);
     else checkBossPhase(e);
@@ -7528,12 +7987,29 @@
     if (e.dead) return;
     if (e.mirror) { shatterMirror(e); return; }
     e.dead = true;
+    if (e.blastCharging) {
+      e.blastCharging = false;
+      e.blastChargeT = 0;
+    }
+    if (e === game.lockedTarget) game.lockedTarget = null;
     const p = game.player;
     game.kills++;
     game.hitstop = Math.max(game.hitstop, e.boss ? 0.09 : 0.022);
     if (e.boss) {
       onBossDefeated(e);
       return;
+    }
+    if (e.bossMinion && game.boss && !game.boss.dead) {
+      const mech = mechanicsFor(currentDifficulty());
+      const gain = BOSS_COMBAT.minionKillPoise * (mech.poiseRateMult || 1);
+      addBossPoise(game.boss, gain);
+      addText(e.x, e.y - e.r - 10, `破势 +${Math.round(gain)}`, '#f1d59b', 8, 0.65, -18);
+      addEffect('ring', { x: game.boss.x, y: game.boss.y, r0: 8, r1: 34, color: '#f1d59b', life: 0.35, width: 1.6 });
+    }
+    if (e === game.tideLead) {
+      game.tideLead = null;
+      game.tideActive = false;
+      if (game.state === 'playing' && !game.bossSpawned && !game.bossDefeatedThisChapter && game.pendingChapter <= 0) startRespite();
     }
     const base = ENEMY_TYPES[e.type] || {};
     const color = e.elite ? '#e7c078'
@@ -7666,7 +8142,16 @@
     const final = game.chapterIndex >= CHAPTERS.length - 1;
     game.bossDefeatedThisChapter = true;
     game.chapterStats = { kills: game.kills - game.chapterKillsStart, time: Math.round(game.chapterTime) };
+    if (e) {
+      e.poise = 0;
+      e.staggerT = 0;
+      e.softRage = 0;
+      e.softRageWarned = false;
+      e.softRageNextAt = null;
+    }
     game.boss = null;
+    resetTrialState();
+    resetLockState();
     game.enemyBullets = [];
     game.hazards = [];
     game.fields = [];
@@ -7842,7 +8327,7 @@
     drawLightning(target.x, target.y, d.light, true, 2, 0.2);
     damageEnemy(target, dmg.amount, { crit: dmg.crit, color: d.light, knock: 4, damageType: 'thunder' });
     addEffect('flash', { x: target.x, y: target.y, r: 16, color: d.light, life: 0.14 });
-    const nearby = game.enemies.filter((e) => !e.dead && e !== target && dist(e.x, e.y, target.x, target.y) < 30);
+    const nearby = game.enemies.filter((e) => !e.dead && e !== target && dist(e.x, e.y, target.x, target.y) < TARGETING.thunderSplashRadius);
     for (const e of nearby) damageEnemy(e, dmg.amount * 0.55, { color: d.light, dot: true, knock: 3, damageType: 'thunder' });
     spawnParticles(target.x, target.y, d.light, 8, 65, 2, 0.35, { drag: 3, glow: true });
     screenShake(1.2);
@@ -7852,10 +8337,18 @@
 
   function attackTarget() {
     const p = game.player;
-    if (p.cls === 'body') return nearestEnemy(p.x, p.y, BALANCE.body.meleeRange);
-    const boss = game.boss;
-    if (boss && !boss.dead && dist(p.x, p.y, boss.x, boss.y) < 205) return boss;
-    return nearestEnemy(p.x, p.y, 380);
+    if (!p) return null;
+    const locked = game.lockedTarget;
+    if (locked && lockTargetValid(locked, p)) {
+      const range = p.cls === 'body' ? BALANCE.body.meleeRange : TARGETING.range;
+      if (dist(p.x, p.y, locked.x, locked.y) > range) return null;
+      return locked;
+    }
+    if (p.cls !== 'body') {
+      const boss = game.boss;
+      if (boss && !boss.dead && dist(p.x, p.y, boss.x, boss.y) <= TARGETING.bossFocusRange) return boss;
+    }
+    return selectSmartTarget(p);
   }
 
   function learnedGangzhen(p) {
@@ -8109,7 +8602,8 @@
           color: d.light, trail: [], angle, skill: true
         });
       }
-      const focus = game.boss && !game.boss.dead ? game.boss : nearestEnemy(p.x, p.y, 360);
+      const lockedFocus = lockTargetValid(game.lockedTarget, p) ? game.lockedTarget : null;
+      const focus = lockedFocus || (game.boss && !game.boss.dead ? game.boss : nearestEnemy(p.x, p.y, 360));
       for (let i = 0; i < 8; i++) {
         game.tasks.push({
           t: 0.12 + i * 0.075,
@@ -8411,7 +8905,7 @@
       game.shake = Math.max(game.shake, 5);
       game.flash = Math.max(game.flash, 0.18);
       game.flashColor = '#c95d48';
-      addText(p.x, p.y - 16, '-' + Math.round(dmg), '#ff8a72', 9, 0.9, -22);
+      if (damageNumbersOn()) addText(p.x, p.y - 16, '-' + Math.round(dmg), '#ff8a72', 9, 0.9, -22);
       spawnParticles(p.x, p.y, '#c95d48', 10, 65, 2, 0.45, { drag: 2.5 });
       AudioFX.hurt();
       if (sourceX !== null) {
@@ -8465,6 +8959,19 @@
   /* ============================================================
      SPAWNING
      ============================================================ */
+  function eliteAffixIdsFor(chapter, isTideLead) {
+    const trial = chapter.trial;
+    const mech = mechanicsFor(currentDifficulty());
+    const base = isTideLead ? trial.eliteAffix.tideLead : trial.eliteAffix.regular;
+    const count = clamp(base + (mech.affixBonus || 0), 0, Math.min(2, trial.affixOrder.length));
+    return trial.affixOrder.slice(0, count);
+  }
+
+  function eliteAffixNames(e) {
+    if (!e || !e.affixes || !e.affixes.length) return '';
+    return e.affixes.map((id) => (AFFIX_BY_ID[id] ? AFFIX_BY_ID[id].name : id)).join('、');
+  }
+
   function spawnPoint(minDistFromPlayer = 100) {
     const p = game.player;
     for (let i = 0; i < 24; i++) {
@@ -8526,6 +9033,22 @@
       enraged: false, angle: 0
     };
     if (opts.spawnedBy) e.spawnedBy = opts.spawnedBy;
+    if (opts.bossMinion) e.bossMinion = true;
+    if (opts.tideLead) e.tideLead = true;
+    if (elite && !base.boss) {
+      const ids = eliteAffixIdsFor(chapter, !!opts.tideLead);
+      if (ids.length) {
+        e.affixes = ids;
+        if (ids.includes('blast')) {
+          const A = AFFIX_BY_ID.blast;
+          e.blastCd = A.firstMin + ((e.phase % TAU) / TAU) * (A.firstMax - A.firstMin);
+          e.blastCharging = false;
+          e.blastChargeT = 0;
+          e.blastChargeX = px;
+          e.blastChargeY = py;
+        }
+      }
+    }
     if (base.shieldFrac) {
       e.shield = hp * base.shieldFrac;
       e.shieldMax = e.shield;
@@ -8543,6 +9066,13 @@
       e.xp = 0;
       // 首领会继承妖物模板的随机收招计时；首领只在冲锋后进入收招僵直。
       e.restT = 0;
+      e.poise = 0;
+      e.poiseMax = BOSS_COMBAT.poiseMax;
+      e.staggerT = 0;
+      e.bossFightT = 0;
+      e.softRage = 0;
+      e.softRageWarned = false;
+      e.softRageNextAt = BOSS_COMBAT.softRageBaseAt * (mechanicsFor(diff).softRageAtMult || 1);
       game.boss = e;
     }
     game.enemies.push(e);
@@ -8555,6 +9085,8 @@
     if (game.bossSpawned) return;
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
     game.bossSpawned = true;
+    resetTrialState();
+    resetLockState();
     game.stageIndex = chapter.stages.length - 1;
     BACKGROUND = getStageBackground(game.chapterIndex, game.stageIndex);
     buildWeather(chapter.theme, game.stageIndex);
@@ -8618,13 +9150,15 @@
     for (let i = 0; i < count; i++) spawnEnemy(chooseEnemyType(), null, null, {});
     if (willElite) {
       game.nextElite = t + S.eliteEvery;
-      spawnEnemy(chooseEnemyType(), null, null, { elite: true });
-      showToast('精英妖物 · 现身');
+      const elite = spawnEnemy(chooseEnemyType(), null, null, { elite: true });
+      const names = eliteAffixNames(elite);
+      showToast(names ? `精英妖物 · ${names}` : '精英妖物 · 现身');
     }
   }
 
   function spawnEliteTide() {
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
+    const trial = chapter.trial;
     const cap = BALANCE.spawn.enemyCap;
     const alive = game.enemies.filter((e) => !e.dead).length;
     const room = Math.max(0, cap - alive);
@@ -8635,24 +9169,28 @@
       const a = (i / Math.max(1, count)) * TAU + rand(-0.15, 0.15);
       const x = clamp(game.player.x + Math.cos(a) * rand(150, 210), ARENA.l + 16, ARENA.r - 16);
       const y = clamp(game.player.y + Math.sin(a) * rand(110, 150), ARENA.t + 16, ARENA.b - 16);
-      spawnEnemy(chooseEnemyType(), x, y, {});
+      spawnEnemy(trial.tidePool[i % trial.tidePool.length], x, y, {});
     }
-    const eliteType = chapter.pool[chapter.pool.length - 1].type;
+    const eliteType = trial.eliteType;
     const elite = game.enemies.filter((e) => !e.dead).length < cap
       ? spawnEnemy(
         eliteType,
         clamp(game.player.x + rand(-60, 60), ARENA.l + 20, ARENA.r - 20),
         ARENA.t + 30,
-        { elite: true }
+        { elite: true, tideLead: true }
       )
       : null;
     if (elite) {
       elite.relicDrop = true;
       elite.hp *= BALANCE.spawn.eliteTideHpBonus;
       elite.maxHp = elite.hp;
+      game.tideLead = elite;
+      game.tideActive = true;
+      game.tideLeadType = eliteType;
     }
-    showBanner('精英潮', '妖气汹涌');
-    showToast('击破潮中精英 · 必得遗物');
+    showBanner('精英潮', `${trial.tideName} · 妖气汹涌`);
+    const names = eliteAffixNames(elite);
+    showToast(`精英潮 · ${trial.tideName}${names ? ' · ' + names : ''} · 击破潮首获喘息与遗物`);
     game.flash = Math.max(game.flash, 0.2);
     game.flashColor = '#e7c078';
     screenShake(4);
@@ -8662,6 +9200,7 @@
      UPDATE
      ============================================================ */
   function update(dt) {
+    if (game.state !== 'playing') clearLockTapCandidates();
     // 劫余冻结战场，避免浏览时天气和震动消耗后续抽取的随机数。
     if (game.state === 'interlude') return;
     game.visualTime += dt;
@@ -8684,6 +9223,11 @@
 
     game.time += dt;
     game.chapterTime += dt;
+    if (game.respiteT > 0) {
+      const step = Math.min(dt, game.respiteT);
+      if (Number.isFinite(game.nextElite)) game.nextElite += step;
+      game.respiteT = Math.max(0, game.respiteT - dt);
+    }
     updateStage();
     updatePlayer(dt);
     updateSpawner(dt);
@@ -8773,6 +9317,7 @@
     const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
     const S = BALANCE.spawn;
     if (game.bossSpawned || game.bossDefeatedThisChapter || game.pendingChapter > 0 || game.chapterTime > chapter.bossTime - S.stopBeforeBoss) return;
+    if (game.respiteT > 0) return;
     game.spawnTimer -= dt;
     if (game.spawnTimer <= 0) {
       spawnWave();
@@ -8920,6 +9465,7 @@
     p.x = clamp(p.x, ARENA.l + 8, ARENA.r - 8);
     p.y = clamp(p.y, ARENA.t + 8, ARENA.b - 6);
 
+    validateTargetLock();
     if (p.atkTimer <= 0 && game.enemies.some((e) => !e.dead)) doBasicAttack();
 
     if (p.orbit > 0) {
@@ -9126,6 +9672,41 @@
     }
   }
 
+  // 精英词缀「爆裂印」：定身蓄力后原地留下延迟红圈；眩晕/冰冻暂停计时。
+  function tickEliteAffixes(e, dt) {
+    if (!e || e.boss || e.mirror || !e.elite || !e.affixes || !e.affixes.includes('blast')) return false;
+    const A = AFFIX_BY_ID.blast;
+    if ((e.stunT || 0) > 0 || (e.freezeT || 0) > 0) return !!e.blastCharging;
+    if (e.blastCharging) {
+      e.blastChargeT = Math.max(0, (e.blastChargeT || 0) - dt);
+      e.blastCd = Math.max(0, (e.blastCd ?? A.cycle) - dt);
+      if (e.blastChargeT <= 0) {
+        e.blastCharging = false;
+        if (!e.dead) {
+          game.hazards.push({
+            kind: 'affixBlast', x: e.blastChargeX, y: e.blastChargeY, r: A.radius,
+            delay: A.delay, maxDelay: A.delay, damage: e.damage * A.damageMult, life: 1.2,
+            color: A.damageColor,
+            source: { kind: 'elite', label: `${e.elite ? '精英' : ''}${e.name} · 爆裂印` }
+          });
+          addEffect('ring', { x: e.blastChargeX, y: e.blastChargeY, r0: A.radius * 0.25, r1: A.radius, color: A.damageColor, life: 0.25, width: 2 });
+          AudioFX.tone(180, 0.12, 'sawtooth', 0.016, 90);
+        }
+      }
+      return true;
+    }
+    e.blastCd = Math.max(0, (e.blastCd ?? A.cycle) - dt);
+    if (e.blastCd <= 0) {
+      e.blastCharging = true;
+      e.blastChargeT = A.charge;
+      e.blastChargeX = e.x;
+      e.blastChargeY = e.y;
+      e.blastCd = A.cycle;
+      return true;
+    }
+    return false;
+  }
+
   function updateEnemies(dt) {
     const p = game.player;
     for (const e of game.enemies) {
@@ -9159,7 +9740,9 @@
       const ny = dy / d;
 
       const buffMul = e.buffT > 0 ? 1.1 : 1;
-      const speedMul = e.freezeT > 0 ? 0 : (e.slowFactor || 1) * buffMul;
+      const swiftMul = !e.boss && !e.mirror && e.elite && e.affixes && e.affixes.includes('swift')
+        ? AFFIX_BY_ID.swift.speedMult : 1;
+      const speedMul = (e.freezeT > 0 ? 0 : (e.slowFactor || 1) * buffMul) * swiftMul;
       if (p.slowAura > 0 && !e.boss && d < 90) {
         e.slowT = Math.max(e.slowT, 0.2);
         e.slowFactor = Math.min(e.slowFactor || 1, 1 - p.slowAura);
@@ -9169,8 +9752,11 @@
         updateMirror(e, dt, d, nx, ny);
         continue;
       }
+      const blastCharging = !e.boss ? tickEliteAffixes(e, dt) : false;
       if (e.boss) {
         updateBossByType(e, dt, d, nx, ny);
+      } else if (blastCharging) {
+        /* 爆裂印蓄力定身：不移动、不发动常规攻击 */
       } else if (e.stunT > 0) {
         /* 金身破碎 · 短暂僵直 */
       } else if (e.type === 'paper' || e.type === 'scroll' || e.type === 'redMist') {
@@ -9892,6 +10478,8 @@
 
     // 召唤：从本章妖物池外生成首领专属小怪。capType 限制同类数量，totalCap 限制总妖物数。
     summon(e, action, P) {
+      let minions = game.enemies.filter((o) => !o.dead && o.bossMinion).length;
+      if (minions >= BOSS_COMBAT.minionCap) return;
       if (P.totalCap && game.enemies.filter((o) => !o.dead).length >= P.totalCap) return;
       if (P.capType) {
         const same = game.enemies.filter((o) => !o.dead && o.type === P.capType).length;
@@ -9902,13 +10490,20 @@
       const count = P.count || 1;
       const base = P.symmetric ? rand(0, TAU) : 0;
       for (let i = 0; i < count; i++) {
+        if (minions >= BOSS_COMBAT.minionCap) break;
+        if (P.totalCap && game.enemies.filter((o) => !o.dead).length >= P.totalCap) break;
+        if (P.capType) {
+          const same = game.enemies.filter((o) => !o.dead && o.type === P.capType).length;
+          if (same >= (P.cap ?? Infinity)) break;
+        }
         const a = P.symmetric
           ? base + (i / count) * TAU
           : (count === 1 ? rand(0, TAU) : (i / count) * TAU + rand(0, 1));
         const type = P.sequenceTypes
           ? P.sequenceTypes[i % P.sequenceTypes.length]
           : weightedType(P.types);
-        spawnEnemy(type, e.x + Math.cos(a) * P.spread[0], e.y + Math.sin(a) * P.spread[1], { spawnedBy });
+        spawnEnemy(type, e.x + Math.cos(a) * P.spread[0], e.y + Math.sin(a) * P.spread[1], { spawnedBy, bossMinion: true });
+        minions++;
       }
       if (P.toast) showToast(P.toast);
     },
@@ -10355,13 +10950,18 @@
     return params;
   }
 
-  function bossActionCooldown(action, enraged, phase) {
+  function bossActionCooldown(action, enraged, phase, softRage = 0) {
     const override = bossPhaseOverride(action, phase);
     const cd = (override && override.cooldown) ||
       (enraged && action.enraged && action.enraged.cooldown) ||
       action.cooldown || [1, 1];
     // 固定冷却不消耗随机数，避免扰动与迁移前一致的 RNG 流。
-    return cd[0] === cd[1] ? cd[0] : rand(cd[0], cd[1]);
+    let value = cd[0] === cd[1] ? cd[0] : rand(cd[0], cd[1]);
+    if (softRage > 0) {
+      const factor = Math.max(BOSS_COMBAT.softRageCooldownFloor, 1 - BOSS_COMBAT.softRageCooldownPerStack * softRage);
+      value *= factor;
+    }
+    return value;
   }
 
   function eligibleBossActions(e, def, phaseIndex) {
@@ -10402,7 +11002,7 @@
       if (params.recoverDelay) game.tasks.push({ t: params.recoverDelay, fn: leaveRest });
       else leaveRest();
     }
-    e.bossActionTimers[action.id] = bossActionCooldown(action, e.enraged, phase);
+    e.bossActionTimers[action.id] = bossActionCooldown(action, e.enraged, phase, e.softRage || 0);
     if (action.oncePerPhase) e.bossActionUsed[action.id] = true;
     if (e.bossFamilyRun && e.bossFamilyRun.family === action.family) e.bossFamilyRun.count++;
     else e.bossFamilyRun = { family: action.family, count: 1 };
@@ -10495,6 +11095,64 @@
     if (st.remaining <= 0) e.thunderstorm = null;
   }
 
+  function updateBossSoftRage(e, dt) {
+    const mech = mechanicsFor(currentDifficulty());
+    const baseAt = BOSS_COMBAT.softRageBaseAt * (Number.isFinite(mech.softRageAtMult) ? mech.softRageAtMult : 1);
+    e.bossFightT = (e.bossFightT || 0) + dt;
+    const warnAt = baseAt - BOSS_COMBAT.softRageWarnLead;
+    if (!e.softRageWarned && e.bossFightT >= warnAt) {
+      e.softRageWarned = true;
+      showToast('首领 · 战意将起');
+      addEffect('ring', { x: e.x, y: e.y, r0: 12, r1: 72, color: TELEGRAPH.charge, life: 0.65, width: 2 });
+      addEffect('ring', { x: e.x, y: e.y, r0: 8, r1: 54, color: '#c95d48', life: 0.55, width: 1.2 });
+    }
+    let level = e.softRage || 0;
+    if (level < 1 && e.bossFightT >= baseAt) {
+      level = 1;
+      e.softRage = 1;
+      e.softRageNextAt = baseAt + BOSS_COMBAT.softRageStep;
+      showToast(`${e.name} · 战意 Ⅰ`);
+      addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: 64, color: TELEGRAPH.charge, life: 0.6, width: 2.2 });
+    }
+    if (level >= 1 && level < BOSS_COMBAT.softRageMax) {
+      const nextAt = baseAt + BOSS_COMBAT.softRageStep * level;
+      if (e.bossFightT >= nextAt) {
+        level = Math.min(BOSS_COMBAT.softRageMax, level + 1);
+        e.softRage = level;
+        e.softRageNextAt = level >= BOSS_COMBAT.softRageMax ? null : baseAt + BOSS_COMBAT.softRageStep * level;
+        showToast(`${e.name} · 战意 ${level >= 2 ? 'Ⅱ' : 'Ⅰ'}`);
+        addEffect('ring', { x: e.x, y: e.y, r0: 10, r1: 78, color: TELEGRAPH.charge, life: 0.7, width: 2.4 });
+        addEffect('ring', { x: e.x, y: e.y, r0: 6, r1: 56, color: '#c95d48', life: 0.6, width: 1.4 });
+      }
+    }
+  }
+
+  function triggerStaggerIfReady(e) {
+    if (!e || e.dead || !e.boss) return false;
+    if ((e.staggerT || 0) > 0) return false;
+    if ((e.invulnT || 0) > 0) return false;
+    const poiseMax = e.poiseMax || BOSS_COMBAT.poiseMax;
+    if ((e.poise || 0) < poiseMax) return false;
+    e.poise = 0;
+    e.staggerT = BOSS_COMBAT.staggerDuration;
+    e.windT = 0;
+    e.dashT = 0;
+    e.restT = 0;
+    showToast(`破势 · ${e.name}`);
+    addEffect('ring', { x: e.x, y: e.y, r0: 8, r1: 70, color: '#fff3d2', life: 0.55, width: 2.6 });
+    addEffect('ring', { x: e.x, y: e.y, r0: 4, r1: 48, color: TELEGRAPH.charge, life: 0.45, width: 1.6 });
+    spawnParticles(e.x, e.y, '#f1d59b', 18, 95, 2.4, 0.55, { drag: 2, glow: true });
+    screenShake(3);
+    return true;
+  }
+
+  function addBossPoise(e, amount) {
+    if (!e || e.dead || !e.boss || !(amount > 0)) return;
+    const poiseMax = e.poiseMax || BOSS_COMBAT.poiseMax;
+    e.poise = clamp((e.poise || 0) + amount, 0, poiseMax);
+    if ((e.staggerT || 0) <= 0 && (e.invulnT || 0) <= 0) triggerStaggerIfReady(e);
+  }
+
   function updateBossFromDef(e, def, dt, d, nx, ny) {
     const p = game.player;
     const M = def.move;
@@ -10502,6 +11160,26 @@
     if (def.pauseDuringInvuln !== false && e.invulnT > 0) {
       e.invulnT = Math.max(0, e.invulnT - dt);
       return;
+    }
+    const stalled = (e.invulnT || 0) > 0;
+    if (!stalled) updateBossSoftRage(e, dt);
+    if ((e.staggerT || 0) > 0) {
+      if (!stalled) {
+        e.staggerT = Math.max(0, e.staggerT - dt);
+        e.contactCd = Math.max(0, e.contactCd - dt);
+        if (e.staggerT <= 0) triggerStaggerIfReady(e);
+      }
+      return;
+    }
+    if (!stalled) {
+      const mech = mechanicsFor(currentDifficulty());
+      let rate = 0;
+      if ((e.stunT || 0) > 0 || (e.freezeT || 0) > 0) rate = BOSS_COMBAT.controlStunRate;
+      else if ((e.slowT || 0) > 0) rate = BOSS_COMBAT.controlSlowRate;
+      if (rate > 0) {
+        e.poise = Math.min(e.poiseMax || BOSS_COMBAT.poiseMax, (e.poise || 0) + rate * (mech.poiseRateMult || 1) * dt);
+      }
+      if (triggerStaggerIfReady(e)) return;
     }
     tickBossCombo(e, dt);
     tickBossTribulation(e, dt);
@@ -10850,7 +11528,15 @@
         h.delay -= dt;
         if (h.delay <= 0) {
           h.life = 0.5;
-          if (h.shape === 'line') {
+          if (h.kind === 'affixBlast') {
+            addEffect('ring', { x: h.x, y: h.y, r0: 6, r1: h.r, color: h.color, life: 0.34, width: 2.4 });
+            addEffect('flash', { x: h.x, y: h.y, r: h.r * 0.55, color: h.color, life: 0.18 });
+            spawnParticles(h.x, h.y, h.color, 18, 105, 3.2, 0.55, { drag: 2.4, glow: true });
+            if (p && p.hp > 0 && dist(h.x, h.y, p.x, p.y) < h.r + p.r) {
+              hurtPlayer(h.damage, h.x, h.y, h.source);
+            }
+            screenShake(2.5);
+          } else if (h.shape === 'line') {
             const hit = p && distToSegment(p.x, p.y, h.x1, h.y1, h.x2, h.y2) < h.w / 2 + p.r;
             const mx = (h.x1 + h.x2) / 2;
             const my = (h.y1 + h.y2) / 2;
@@ -12151,6 +12837,30 @@
       ctx.restore();
     }
     drawShadow(e.x, e.y + e.r * 0.72, e.r * 1.1, e.r * 0.45, 0.34);
+    if (e.type !== 'boss' && e.elite && e.affixes && e.affixes.includes('swift')) {
+      // 疾行印：朝向身后的金色残影与拖尾。
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const p0 = game.player;
+      const dir = p0 && p0.x < e.x ? 1 : -1;
+      ctx.fillStyle = 'rgba(241, 213, 155, .1)';
+      ctx.beginPath();
+      ctx.ellipse(e.x + dir * 10, y, e.r * 0.9, e.r * 0.62, 0, 0, TAU);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(241, 213, 155, .06)';
+      ctx.beginPath();
+      ctx.ellipse(e.x + dir * 19, y + 1, e.r * 0.72, e.r * 0.5, 0, 0, TAU);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(241, 213, 155, .32)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(e.x + dir * (e.r * 0.6), y - 2);
+      ctx.lineTo(e.x + dir * (e.r * 2.1 + 4), y - 2);
+      ctx.moveTo(e.x + dir * (e.r * 0.5), y + 3);
+      ctx.lineTo(e.x + dir * (e.r * 1.7 + 2), y + 3);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (e.boss) {
       drawBoss(e, t, flash);
@@ -12203,19 +12913,67 @@
     }
     ctx.restore();
 
+    if (e.blastCharging) {
+      const A = AFFIX_BY_ID.blast;
+      const progress = clamp(1 - (e.blastChargeT || 0) / A.charge, 0, 1);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = 'rgba(241, 213, 155, .34)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(e.blastChargeX, e.blastChargeY, e.r + 7, 0, TAU);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255, 238, 190, .95)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(e.blastChargeX, e.blastChargeY, e.r + 7, -Math.PI / 2, -Math.PI / 2 + TAU * progress);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(241, 213, 155, ${0.5 + 0.25 * Math.sin(t * 16)})`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(e.blastChargeX, e.blastChargeY, e.r + 3, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    const w = Math.max(14, e.r * 2.2);
+    const barX = e.x - w / 2;
+    const barLift = (e.type === 'paper' || e.type === 'scroll') ? 19
+      : e.type === 'courier' ? 30
+        : e.type === 'censer' ? 18
+          : e.type === 'lantern' ? 17
+            : 14;
+    const yb = e.y - e.r - barLift;
     if (e.hp < e.maxHp) {
-      const w = Math.max(14, e.r * 2.2);
-      const x = e.x - w / 2;
-      const barLift = (e.type === 'paper' || e.type === 'scroll') ? 19
-        : e.type === 'courier' ? 30
-          : e.type === 'censer' ? 18
-            : e.type === 'lantern' ? 17
-              : 14;
-      const yb = e.y - e.r - barLift;
       ctx.fillStyle = 'rgba(3, 7, 6, .7)';
-      ctx.fillRect(x, yb, w, 2);
+      ctx.fillRect(barX, yb, w, 2);
       ctx.fillStyle = e.elite ? '#e7c078' : '#c45c49';
-      ctx.fillRect(x, yb, w * clamp(e.hp / e.maxHp, 0, 1), 2);
+      ctx.fillRect(barX, yb, w * clamp(e.hp / e.maxHp, 0, 1), 2);
+    }
+    if (e.elite && e.affixes && e.affixes.length) {
+      const n = Math.min(2, e.affixes.length);
+      const size = 13;
+      const gap = 2;
+      const total = n * size + (n - 1) * gap;
+      let bx = e.x - total / 2;
+      const by = yb - size - 3;
+      ctx.save();
+      ctx.font = AFFIX_FONT;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < n; i++) {
+        const A = AFFIX_BY_ID[e.affixes[i]];
+        if (!A) { bx += size + gap; continue; }
+        ctx.fillStyle = 'rgba(8, 10, 8, .82)';
+        ctx.fillRect(bx, by, size, size);
+        ctx.strokeStyle = 'rgba(241, 213, 155, .85)';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(bx + 0.5, by + 0.5, size - 1, size - 1);
+        ctx.fillStyle = A.color;
+        ctx.fillText(A.glyph, bx + size / 2, by + size / 2 + 0.6);
+        bx += size + gap;
+      }
+      ctx.restore();
     }
   }
 
@@ -13944,6 +14702,30 @@
   /* ============================================================
      MAIN RENDER
      ============================================================ */
+  // 目标锁定：金色四角框呼吸开合，绘制在粒子层之上、预警层之下。
+  function drawLockReticle(t) {
+    const p = game.player;
+    const e = game.lockedTarget;
+    if (!e || !p || !lockTargetValid(e, p)) return;
+    const r = e.r + 7 + Math.sin(t * 4) * 1.2;
+    const arm = Math.max(4, r * 0.36);
+    const l = e.x - r;
+    const rt = e.x + r;
+    const top = e.y - r;
+    const bot = e.y + r;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(241, 213, 155, .9)';
+    ctx.lineWidth = 1.7;
+    ctx.beginPath();
+    ctx.moveTo(l + arm, top); ctx.lineTo(l, top); ctx.lineTo(l, top + arm);
+    ctx.moveTo(rt - arm, top); ctx.lineTo(rt, top); ctx.lineTo(rt, top + arm);
+    ctx.moveTo(l, bot - arm); ctx.lineTo(l, bot); ctx.lineTo(l + arm, bot);
+    ctx.moveTo(rt, bot - arm); ctx.lineTo(rt, bot); ctx.lineTo(rt - arm, bot);
+    ctx.stroke();
+    ctx.restore();
+  }
+
   function render() {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.globalAlpha = 1;
@@ -13977,6 +14759,7 @@
       drawEnemyBullets();
       drawEffects(false);
       drawParticles();
+      drawLockReticle(game.visualTime);
       // 预警永远是最高信息层：粒子与装饰特效不得遮挡任何招式提示。
       drawSwordRings(game.visualTime, true);
       drawFireZones(game.visualTime, true);
@@ -14017,6 +14800,7 @@
   });
   if (dom.muteBtn) dom.muteBtn.addEventListener('click', () => toggleMute());
   if (dom.pauseMuteBtn) dom.pauseMuteBtn.addEventListener('click', () => toggleMute());
+  if (dom.pauseDamageBtn) dom.pauseDamageBtn.addEventListener('click', () => toggleDamageNumbers());
   if (dom.volumeSlider) {
     const onVolumeChange = (e) => {
       AudioFX.setVolume(e.target.value);
@@ -14200,6 +14984,10 @@
   }
   window.addEventListener('pointerup', handleJoystickPointerEnd);
   window.addEventListener('pointercancel', handleJoystickPointerEnd);
+  window.addEventListener('pointerdown', handleLockTapDown);
+  window.addEventListener('pointermove', handleLockTapMove);
+  window.addEventListener('pointerup', handleLockTapUp);
+  window.addEventListener('pointercancel', handleLockTapCancel);
 
   if (coarsePointerMq && coarsePointerMq.addEventListener) {
     coarsePointerMq.addEventListener('change', (e) => setTouchMode(e.matches));
@@ -14233,6 +15021,7 @@
   selectClass(CLASS_DATA[pathPref.cls] ? pathPref.cls : 'sword');
   renderMetaUI();
   syncAudioUI();
+  syncUiPrefsUI();
   game.state = 'title';
   syncViewportMode();
   screenStack.setBase('title', { restoreFocus: false });
@@ -14282,7 +15071,138 @@
     return out;
   }
 
+  function trialStateSnapshot() {
+    const p = game.player;
+    const chapter = CHAPTERS[game.chapterIndex] || CHAPTERS[0];
+    const diff = currentDifficulty();
+    const mech = mechanicsFor(diff);
+    const trial = chapter.trial;
+    const brief = (e) => {
+      if (!e) return null;
+      return {
+        type: e.type || null,
+        name: e.name || null,
+        x: +e.x.toFixed(2),
+        y: +e.y.toFixed(2),
+        hp: +Math.max(0, e.hp).toFixed(2),
+        maxHp: +Math.max(0, e.maxHp).toFixed(2),
+        elite: !!e.elite,
+        boss: !!e.boss,
+        mirror: !!e.mirror
+      };
+    };
+    const lockedValid = !!(p && game.lockedTarget && lockTargetValid(game.lockedTarget, p));
+    const autoT = p && game.state === 'playing' ? attackTarget() : null;
+    const smartT = p ? selectSmartTarget(p) : null;
+    const elites = [];
+    for (const e of game.enemies) {
+      if (e.dead || !e.elite || e.boss) continue;
+      elites.push({
+        type: e.type,
+        name: e.name,
+        x: +e.x.toFixed(2),
+        y: +e.y.toFixed(2),
+        hp: +Math.max(0, e.hp).toFixed(2),
+        maxHp: +Math.max(0, e.maxHp).toFixed(2),
+        tideLead: e === game.tideLead,
+        role: enemyRoleOf(e),
+        affixes: (e.affixes || []).slice(),
+        affixNames: (e.affixes || []).map((id) => (AFFIX_BY_ID[id] ? AFFIX_BY_ID[id].name : id)),
+        blast: {
+          charging: !!e.blastCharging,
+          chargeT: +Math.max(0, e.blastChargeT || 0).toFixed(3),
+          cooldown: +(e.blastCd || 0).toFixed(3)
+        }
+      });
+    }
+    const boss = game.boss && !game.boss.dead ? game.boss : null;
+    const baseAt = BOSS_COMBAT.softRageBaseAt * (Number.isFinite(mech.softRageAtMult) ? mech.softRageAtMult : 1);
+    const respiteDur = respiteDuration();
+    return {
+      chapterIndex: game.chapterIndex,
+      chapter: { key: chapter.key, name: chapter.name, numeral: chapter.numeral },
+      difficulty: {
+        id: diff.id,
+        name: diff.name,
+        mechanics: {
+          affixBonus: mech.affixBonus,
+          respiteMult: mech.respiteMult,
+          poiseRateMult: mech.poiseRateMult,
+          softRageAtMult: mech.softRageAtMult
+        }
+      },
+      trial: {
+        tideName: trial.tideName,
+        eliteType: trial.eliteType,
+        tidePool: trial.tidePool.slice(),
+        respite: trial.respite,
+        eliteAffix: { regular: trial.eliteAffix.regular, tideLead: trial.eliteAffix.tideLead },
+        affixOrder: trial.affixOrder.slice(),
+        respiteDuration: +respiteDur.toFixed(2)
+      },
+      respite: {
+        active: game.state === 'playing' && game.respiteT > 0 && !game.bossSpawned && !game.boss,
+        remaining: +Math.max(0, game.respiteT).toFixed(2),
+        total: +Math.max(0, game.respiteTotal).toFixed(2),
+        duration: +respiteDur.toFixed(2)
+      },
+      tide: {
+        active: !!(game.tideLead && !game.tideLead.dead),
+        leadType: game.tideLeadType,
+        leadAlive: !!(game.tideLead && !game.tideLead.dead),
+        leadName: game.tideLead ? game.tideLead.name : null,
+        leadAffixes: game.tideLead ? (game.tideLead.affixes || []).slice() : []
+      },
+      elites,
+      targeting: {
+        lockedTarget: lockedValid ? brief(game.lockedTarget) : null,
+        autoTarget: brief(autoT),
+        smartTarget: brief(smartT),
+        lockValid: lockedValid
+      },
+      boss: boss ? {
+        type: boss.type,
+        name: boss.name,
+        hp: +Math.max(0, boss.hp).toFixed(2),
+        maxHp: +Math.max(0, boss.maxHp).toFixed(2),
+        phase: boss.bossPhase || 1,
+        enraged: !!boss.enraged,
+        poise: +Math.max(0, boss.poise || 0).toFixed(2),
+        poiseMax: boss.poiseMax || BOSS_COMBAT.poiseMax,
+        staggerT: +Math.max(0, boss.staggerT || 0).toFixed(3),
+        staggering: (boss.staggerT || 0) > 0,
+        fightTime: +Math.max(0, boss.bossFightT || 0).toFixed(3),
+        softRage: boss.softRage || 0,
+        softRageWarned: !!boss.softRageWarned,
+        softRageAt: +baseAt.toFixed(3),
+        softRageNextAt: boss.softRageNextAt != null ? +Number(boss.softRageNextAt).toFixed(3) : null,
+        nextSoftRageAt: boss.softRageNextAt != null ? +Number(boss.softRageNextAt).toFixed(3) : null
+      } : null,
+      bossCombat: {
+        poiseMax: BOSS_COMBAT.poiseMax,
+        minionCap: BOSS_COMBAT.minionCap,
+        minionKillPoise: BOSS_COMBAT.minionKillPoise,
+        controlStunRate: BOSS_COMBAT.controlStunRate,
+        controlSlowRate: BOSS_COMBAT.controlSlowRate,
+        staggerDuration: BOSS_COMBAT.staggerDuration,
+        staggerDamageMult: BOSS_COMBAT.staggerDamageMult,
+        softRageBaseAt: BOSS_COMBAT.softRageBaseAt,
+        softRageWarnLead: BOSS_COMBAT.softRageWarnLead,
+        softRageStep: BOSS_COMBAT.softRageStep,
+        softRageMax: BOSS_COMBAT.softRageMax,
+        softRageCooldownPerStack: BOSS_COMBAT.softRageCooldownPerStack,
+        softRageCooldownFloor: BOSS_COMBAT.softRageCooldownFloor
+      },
+      affixes: AFFIXES.map((a) => ({ ...a })),
+      targetingConfig: { ...TARGETING },
+      roles: { support: ENEMY_ROLES.support.slice(), ranged: ENEMY_ROLES.ranged.slice(), charger: ENEMY_ROLES.charger.slice() }
+    };
+  }
+
   const probe = {
+    trialState() {
+      return trialStateSnapshot();
+    },
     newPlayer(classId = 'sword') {
       if (!CLASS_DATA[classId]) throw new Error(`probe.newPlayer: 未知职业 ${classId}`);
       clearWorldState();
@@ -14723,6 +15643,17 @@
     unlocks: UNLOCKS,
     balance: BALANCE,
     arena: ARENA,
+    affixes: AFFIXES,
+    affixById: AFFIX_BY_ID,
+    targeting: TARGETING,
+    mechanicsFor,
+    enemyRoles: ENEMY_ROLES,
+    bossCombat: BOSS_COMBAT,
+    telegraph: TELEGRAPH,
+    uiPrefs: () => ({ ...uiPrefs }),
+    toggleDamageNumbers,
+    trialState: () => probe.trialState(),
+    selectSmartTarget,
     keys,
     AudioFX,
     toggleMute,

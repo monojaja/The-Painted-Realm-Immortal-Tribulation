@@ -4039,7 +4039,7 @@ body.is-portrait-battle .chip-copy b {
   font-size: 14px;
 }
 body.is-portrait-battle .boss-wrap {
-  top: calc(var(--safe-top) + 66px + 3.6em + min(56.25vw, 44dvh));
+  top: calc(var(--safe-top) + 66px + 3.6em + 6px + min(56.25vw, 44dvh));
   width: min(88vw, 440px);
   padding: 4px 10px 6px;
 }
@@ -4049,7 +4049,7 @@ body.is-portrait-battle .relic-bar {
   transform: none;
 }
 body.is-portrait-battle #boss-wrap:not(.is-hidden) ~ .relic-bar {
-  top: calc(var(--safe-top) + 66px + 7.1em + min(56.25vw, 44dvh));
+  top: calc(var(--safe-top) + 66px + 7.1em + 12px + min(56.25vw, 44dvh));
 }
 body.is-portrait-battle .relic-popover {
   font-size: 13px;
@@ -4110,6 +4110,134 @@ body.is-portrait-battle .toast {
     top: 50%;
     transform: translateY(-50%);
   }
+}
+
+/* ============================================================
+   Phase IV · 五章试炼 HUD / 破势 / 伤害数字开关
+   ============================================================ */
+.respite-chip {
+  position: absolute;
+  top: calc(100% + .35em);
+  left: 50%;
+  transform: translateX(-50%);
+  display: inline-flex;
+  align-items: center;
+  gap: .38em;
+  padding: .12em .6em .16em;
+  border: 1px solid rgba(241, 213, 155, .5);
+  border-radius: 999px;
+  background: rgba(8, 13, 11, .9);
+  color: rgba(244, 230, 210, .9);
+  font-family: var(--font-kai);
+  font-size: max(.68em, 10.5px);
+  letter-spacing: .12em;
+  white-space: nowrap;
+  pointer-events: none;
+  user-select: none;
+  z-index: 3;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, .45);
+}
+.respite-chip b {
+  color: #f7ead1;
+  font-family: var(--font-song);
+  font-size: 1.08em;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+}
+.boss-poise-row {
+  display: flex;
+  align-items: center;
+  gap: .48em;
+  margin-top: .36em;
+  font-size: .66em;
+  letter-spacing: .1em;
+  color: rgba(244, 230, 210, .86);
+}
+.boss-poise-label {
+  flex: none;
+  color: #e9d3a6;
+  font-family: var(--font-kai);
+}
+.boss-poise-track {
+  flex: 1 1 auto;
+  min-width: 40px;
+  height: .42em;
+  border: 1px solid rgba(241, 213, 155, .34);
+  background: rgba(4, 8, 7, .86);
+  overflow: hidden;
+}
+.boss-poise-track > i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #8a6a3a, #e7c078 62%, #f8e3ae);
+  transition: width .12s linear;
+}
+.boss-rage-badge {
+  flex: none;
+  padding: .12em .46em;
+  border: 1px solid rgba(241, 213, 155, .55);
+  border-radius: 999px;
+  background: rgba(80, 24, 18, .8);
+  color: #ffe1a1;
+  font-family: var(--font-kai);
+  white-space: nowrap;
+}
+.boss-rage-badge.is-hidden { display: none; }
+.boss-wrap.is-staggered {
+  border-color: rgba(241, 213, 155, .7);
+  box-shadow: 0 0 18px rgba(241, 213, 155, .22), 0 6px 20px rgba(0, 0, 0, .55);
+}
+.boss-wrap.is-staggered .boss-poise-track > i {
+  background: linear-gradient(90deg, #fff3d2, #f1d59b);
+}
+.boss-wrap.is-staggered .boss-poise-label {
+  animation: poise-stagger-pulse .55s ease-in-out infinite alternate;
+}
+@keyframes poise-stagger-pulse {
+  from { color: #e9d3a6; }
+  to { color: #fff3d2; }
+}
+.pause-display {
+  margin-top: .62em;
+  display: flex;
+}
+.pause-toggle-btn {
+  width: 100%;
+  min-height: 36px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: .45em;
+  padding: .5em .7em;
+}
+.pause-toggle-btn[aria-pressed="false"] {
+  border-color: rgba(201, 93, 72, .42);
+  color: var(--text-muted);
+  background: rgba(65, 22, 18, .2);
+}
+.pause-toggle-btn:focus-visible {
+  outline: 2px solid var(--gold-soft);
+  outline-offset: 2px;
+}
+@media (max-height: 610px) and (min-width: 641px) {
+  .pause-display { margin-top: .45em; }
+  .pause-toggle-btn { min-height: 36px; padding: .36em .65em; }
+}
+@media (max-height: 540px) and (max-width: 640px) {
+  .pause-audio { order: 2; }
+  .pause-display { order: 3; margin-top: 0; }
+  .pause-tip { order: 4; margin-top: 0; }
+  .pause-body .daoji { order: 5; }
+}
+body.is-portrait-battle .stage-clock {
+  position: relative;
+}
+body.is-portrait-battle .respite-chip {
+  top: calc(100% + 2px);
+}
+body.is-portrait-battle #boss-wrap:not(.is-hidden) ~ .relic-bar {
+  top: calc(var(--safe-top) + 66px + 8.1em + min(56.25vw, 44dvh));
 }
 
 @media (prefers-reduced-motion: reduce) {
